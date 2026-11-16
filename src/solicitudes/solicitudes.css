@@ -952,10 +952,6 @@ button.upload:hover {
     gap: 18px;
   }
 
-  .detail-head h1 {
-    font-size: 23px;
-  }
-
   .detail-head .code {
     width: 100%;
   }
