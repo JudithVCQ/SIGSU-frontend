@@ -256,3 +256,32 @@
   display: inline-grid;
   transform: scaleX(-1);
 }
+
+/* ───────── Responsive: paginación ───────── */
+.paginacion-contador {
+  white-space: nowrap;
+}
+
+@media (max-width: 1023px) {
+  .paginacion-btn {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (max-width: 639px) {
+  .tabla-encabezado {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding: 0 14px 10px;
+  }
+
+  .tabla-encabezado .results-label {
+    padding: 4px 0 8px;
+  }
+
+  .paginacion {
+    justify-content: space-between;
+  }
+}

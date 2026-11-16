@@ -1482,8 +1482,8 @@ td:first-child {
   align-items: flex-start;
 }
 
-.request-card-head strong,
-.request-card-head span {
+.request-card-head > div:first-child strong,
+.request-card-head > div:first-child span {
   display: block;
   font-size: 13px;
 }
@@ -1494,7 +1494,7 @@ td:first-child {
   color: var(--texto-secundario);
 }
 
-.request-card-head span {
+.request-card-head > div:first-child span {
   color: var(--muted);
   font-size: 13px;
   margin-top: 4px;
@@ -1648,6 +1648,12 @@ td:first-child {
     overflow-y: auto;
     padding: 24px 18px calc(20px + env(safe-area-inset-bottom));
     border-radius: var(--radius) var(--radius) 0 0;
+  }
+
+  /* Los botones largos se parten en lugar de desbordar la pantalla */
+  .btn {
+    white-space: normal;
+    text-align: center;
   }
 
   /* Evita el zoom automático de iOS al enfocar un campo */
