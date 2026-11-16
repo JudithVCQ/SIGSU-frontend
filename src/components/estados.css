@@ -127,6 +127,7 @@
 
 .pagina-error-completa {
   min-height: 100vh;
+  min-height: 100dvh;
   align-content: center;
   background: var(--fondo);
 }
@@ -178,7 +179,7 @@
 }
 
 /* En pantallas pequeñas el aviso va abajo y a todo el ancho para no tapar el logo */
-@media (max-width: 767px) {
+@media (max-width: 639px) {
   .aviso-servidor {
     top: auto;
     bottom: calc(12px + env(safe-area-inset-bottom));

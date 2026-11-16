@@ -1,3 +1,12 @@
+/* ============================================================
+   BREAKPOINTS ÚNICOS DEL PROYECTO
+   Las media queries no aceptan var(); se escriben literalmente:
+     móvil       < 640px     @media (max-width: 639px)
+     tablet      640–1023px  @media (max-width: 1023px)   (los estilos móviles se apilan encima)
+     escritorio  ≥ 1024px    (estilos base, sin media query)
+   No usar otros cortes de ancho. (Las de alto, como max-height, son aparte.)
+   ============================================================ */
+
 :root {
   /* ============================================================
      SIGSU · Paleta UNMSM (guinda, dorado, base neutra cálida)

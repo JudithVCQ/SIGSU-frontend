@@ -111,7 +111,7 @@
 }
 
 .narrow-page {
-  max-width: 900px;
+  max-width: 1023px;
   margin: 0 auto;
 }
 
@@ -835,7 +835,7 @@ button.upload:hover {
   display: block;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 639px) {
   .visor-escenario {
     --visor-margen-x: 8px;
     --visor-margen-y: 8px;
@@ -873,13 +873,13 @@ button.upload:hover {
 }
 
 /* ───────── Responsive Solicitudes ───────── */
-@media (max-width: 900px) {
+@media (max-width: 1023px) {
   .detail-grid {
     grid-template-columns: 1fr;
   }
 }
 
-@media (max-width: 720px) {
+@media (max-width: 639px) {
   .cta-banner {
     flex-direction: column;
     align-items: stretch;
@@ -991,7 +991,7 @@ button.upload:hover {
   color: var(--carbon);
 }
 
-@media (max-width: 720px) {
+@media (max-width: 639px) {
   .atencion-banner {
     flex-direction: column;
     align-items: stretch;
@@ -1384,7 +1384,7 @@ button.upload:hover {
   color: var(--texto-terciario);
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1023px) {
   /* Una sola columna: el lateral queda justo debajo del encabezado */
   .detail-side { order: -1; }
   .detail-head { flex-direction: column; align-items: flex-start; }

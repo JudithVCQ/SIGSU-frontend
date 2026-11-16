@@ -2,6 +2,7 @@
 
 .auth {
   min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
   grid-template-columns: minmax(380px, 1fr) minmax(420px, 1fr);
 }
@@ -13,6 +14,7 @@
   isolation: isolate;
   color: var(--sidebar-texto);
   min-height: 100vh;
+  min-height: 100dvh;
   /* Margen izquierdo moderado; a la derecha queda la zona de la decoración */
   padding: clamp(24px, 4vw, 48px) clamp(32px, 6vw, 96px) clamp(24px, 4vw, 48px) clamp(32px, 5vw, 72px);
   display: flex;
@@ -366,6 +368,7 @@
     display: flex;
     flex-direction: column;
     min-height: 100vh;
+    min-height: 100dvh;
   }
 
   .auth-aside,
@@ -441,7 +444,7 @@
   }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 639px) {
   .auth-contenido > .logo {
     padding: 14px 16px;
   }
@@ -464,7 +467,7 @@
 }
 
 /* Los pasos se ocultan en pantallas muy pequeñas */
-@media (max-width: 479px) {
+@media (max-width: 639px) {
   .auth-pasos {
     display: none;
   }

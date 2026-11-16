@@ -283,7 +283,7 @@
   margin-left: 6px;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 639px) {
   .filters-admin {
     grid-template-columns: 1fr;
     padding: 14px;

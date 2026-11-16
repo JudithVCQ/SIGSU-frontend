@@ -13,6 +13,7 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
+  min-height: 100dvh;
   font-family: var(--fuente);
   color: var(--carbon);
   background: var(--fondo);
@@ -132,6 +133,7 @@ h3 {
   /* Ancho actual del sidebar: cambia al contraerlo y ajusta el contenido */
   --sidebar-ancho: var(--sidebar);
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
 }
 
@@ -1483,7 +1485,7 @@ td:first-child {
 }
 
 /* ───────── Responsive: menú inferior y tablas bajo 720px ───────── */
-@media (max-width: 720px) {
+@media (max-width: 639px) {
   .sidebar {
     display: none;
   }
