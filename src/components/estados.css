@@ -177,6 +177,19 @@
   box-shadow: 0 6px 24px var(--overlay);
 }
 
+/* En pantallas pequeñas el aviso va abajo y a todo el ancho para no tapar el logo */
+@media (max-width: 767px) {
+  .aviso-servidor {
+    top: auto;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    left: 12px;
+    right: 12px;
+    transform: none;
+    max-width: none;
+    box-sizing: border-box;
+  }
+}
+
 /* ───────── Paginación ───────── */
 .tabla-encabezado {
   display: flex;
