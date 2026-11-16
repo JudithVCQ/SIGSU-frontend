@@ -441,6 +441,13 @@ h3 {
   z-index: 60;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .sidebar.drawer,
+  .sidebar.drawer.abierto {
+    transition: none !important;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .sidebar,
   .main-shell {
@@ -500,6 +507,25 @@ h3 {
 .icon-button.dark:hover {
   background: var(--sidebar-hover);
   color: var(--sidebar-texto);
+}
+
+/* Tablet: sidebar expandido se superpone al contenido (sin empujarlo) */
+.sidebar.superpuesto {
+  width: var(--sidebar);
+  z-index: 70;
+  box-shadow: 0 0 32px var(--overlay);
+}
+
+.sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  background: var(--overlay);
+}
+
+/* Botón hamburguesa: solo visible en móvil (ver bloque < 640px) */
+.menu-hamburguesa {
+  display: none;
 }
 
 .main-shell {
@@ -1486,8 +1512,26 @@ td:first-child {
 
 /* ───────── Responsive: menú inferior y tablas bajo 720px ───────── */
 @media (max-width: 639px) {
-  .sidebar {
-    display: none;
+  /* Drawer lateral: oculto (y fuera del orden de tabulación) hasta abrir con la hamburguesa */
+  .sidebar.drawer {
+    width: min(86vw, 320px);
+    height: 100vh;
+    height: 100dvh;
+    z-index: 70;
+    overflow-y: auto;
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform 0.2s ease, visibility 0s linear 0.2s;
+  }
+
+  .sidebar.drawer.abierto {
+    transform: none;
+    visibility: visible;
+    transition: transform 0.2s ease;
+  }
+
+  .sidebar.drawer .sidebar-top {
+    padding-bottom: 12px;
   }
 
   .main-shell {
@@ -1497,6 +1541,20 @@ td:first-child {
   .topbar {
     height: 60px;
     padding: 0 16px;
+    justify-content: flex-start;
+    gap: 8px;
+  }
+
+  .menu-hamburguesa {
+    display: grid;
+    flex: 0 0 auto;
+    width: 44px;
+    height: 44px;
+    margin-left: -10px;
+  }
+
+  .topbar .migas {
+    flex: 1;
   }
 
   /* En móvil solo se ven los dos últimos niveles de la ruta */
