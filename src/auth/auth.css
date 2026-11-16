@@ -464,6 +464,11 @@
   .auth-card .two-col {
     grid-template-columns: 1fr;
   }
+
+  .auth-form .field input,
+  .auth-form .field select {
+    font-size: 16px;
+  }
 }
 
 /* Los pasos se ocultan en pantallas muy pequeñas */
