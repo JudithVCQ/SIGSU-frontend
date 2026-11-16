@@ -362,13 +362,15 @@
 
 /* ── Responsivo (< 1024px): cabecera compacta, formulario primero, pasos debajo ──
    El aside, el contenido y el pitch pasan a display: contents para que el logo (cabecera),
-   el formulario y los pasos sean hijos directos de .auth y se reordenen sin duplicar el DOM. */
+   el formulario y los pasos sean hijos directos de .auth y se reordenen sin duplicar el DOM.
+   Tarjeta + pasos forman un bloque centrado en vertical (márgenes automáticos), sin huecos. */
 @media (max-width: 1023px) {
   .auth {
     display: flex;
     flex-direction: column;
     min-height: 100vh;
     min-height: 100dvh;
+    background: var(--fondo-auth);
   }
 
   .auth-aside,
@@ -387,6 +389,7 @@
   /* Cabecera compacta: logo + SIGSU + subtítulo, máx. ~120px */
   .auth-contenido > .logo {
     order: 0;
+    flex: 0 0 auto;
     box-sizing: border-box;
     max-height: 120px;
     padding: 16px 24px;
@@ -397,11 +400,16 @@
     color: var(--superficie);
   }
 
+  /* Formulario justo bajo la cabecera, centrado en horizontal; sin flex-grow */
   .auth-main {
     order: 1;
-    flex: 1 0 auto;
-    padding: 24px 16px 16px;
-    align-items: start;
+    flex: 0 0 auto;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    margin-top: auto;
+    padding: 24px 16px 0;
+    background: transparent;
   }
 
   .auth-card {
@@ -409,15 +417,16 @@
     padding: 28px 24px;
   }
 
-  /* Pasos debajo del formulario, en pequeño, sobre el fondo de la pantalla */
+  /* Pasos justo debajo de la tarjeta: mismo fondo de la página y mismo ancho que la tarjeta */
   .auth-pasos {
     order: 2;
+    flex: 0 0 auto;
     box-sizing: border-box;
-    width: min(480px, 100%);
-    margin: 0 auto;
-    padding: 8px 24px 32px;
+    width: min(480px, calc(100% - 32px));
+    margin: 0 auto auto;
+    padding: 20px 4px 32px;
     gap: 12px;
-    background: var(--fondo-auth);
+    background: transparent;
   }
 
   .auth-pasos li {
@@ -450,15 +459,11 @@
   }
 
   .auth-main {
-    padding: 16px 16px 12px;
+    padding: 16px 16px 0;
   }
 
   .auth-card {
     padding: 24px 20px;
-  }
-
-  .auth-card h1 {
-    font-size: 26px;
   }
 
   .auth-card .two-col {
@@ -469,11 +474,15 @@
   .auth-form .field select {
     font-size: 16px;
   }
-}
 
-/* Los pasos se ocultan en pantallas muy pequeñas */
-@media (max-width: 639px) {
+  /* Los pasos se ocultan en móvil */
   .auth-pasos {
     display: none;
+  }
+
+  /* Sin pasos, el formulario queda arriba con espacio al final solo si sobra alto */
+  .auth-main {
+    margin-bottom: auto;
+    padding-bottom: 24px;
   }
 }
