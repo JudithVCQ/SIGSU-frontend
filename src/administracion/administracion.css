@@ -2,7 +2,7 @@
 
 .filters-admin {
   display: grid;
-  grid-template-columns: 1.6fr 1fr 1.2fr 0.9fr;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 12px;
   padding: 18px 20px;
   align-items: center;

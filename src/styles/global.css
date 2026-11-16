@@ -1295,7 +1295,7 @@ td:first-child {
 
 .filters {
   display: grid;
-  grid-template-columns: 1.5fr repeat(3, 0.7fr);
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 10px;
   padding: 20px;
   align-items: end;
@@ -1303,14 +1303,6 @@ td:first-child {
 
 .filters .field-label {
   display: none;
-}
-
-.filters-3 {
-  grid-template-columns: 1.6fr 0.7fr 0.7fr;
-}
-
-.filters-supervisor {
-  grid-template-columns: 1.4fr repeat(3, 0.7fr) auto;
 }
 
 .filter-vencidas {
@@ -1458,6 +1450,25 @@ td:first-child {
   display: none;
 }
 
+/* Tablet: tabla con scroll horizontal dentro de su contenedor y columnas secundarias ocultas */
+.desktop-table {
+  overflow-x: auto;
+}
+
+.request-card-clicable {
+  cursor: pointer;
+}
+
+.request-card-clicable:hover {
+  border-color: var(--borde-fuerte);
+}
+
+@media (max-width: 1023px) {
+  .col-secundaria {
+    display: none;
+  }
+}
+
 .request-card {
   border: 1px solid var(--borde);
   background: var(--superficie);
@@ -1603,11 +1614,6 @@ td:first-child {
   .filters {
     grid-template-columns: 1fr;
     padding: 14px;
-  }
-
-  .filters-3,
-  .filters-supervisor {
-    grid-template-columns: 1fr;
   }
 
   .search-field {
