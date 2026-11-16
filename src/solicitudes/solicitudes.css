@@ -842,8 +842,8 @@ button.upload:hover {
   }
 
   .visor-nav {
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
     background: color-mix(in srgb, var(--texto) 45%, transparent);
   }
 
@@ -961,7 +961,7 @@ button.upload:hover {
   }
 
   .evidence-grid {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   }
 }
 
@@ -1385,4 +1385,12 @@ button.upload:hover {
   .detail-side { order: -1; }
   .detail-head { flex-direction: column; align-items: flex-start; }
   .detail-actions { justify-content: flex-start; }
+}
+
+/* Controles táctiles del visor (< 1024px) */
+@media (max-width: 1023px) {
+  .visor-boton {
+    width: 44px;
+    height: 44px;
+  }
 }
