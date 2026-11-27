@@ -7,6 +7,7 @@ import {
   describirPlazo,
   aFechaInput,
   fechaInputAIso,
+  formatearFechaHoraLima,
 } from '../config/vigencia.js';
 
 // Fechas construidas en hora local para que las pruebas no dependan de la zona horaria.
@@ -60,8 +61,21 @@ describe('config/vigencia.js: fechaLimite (modo mocks)', () => {
   describe('describirPlazo', () => {
     const conLimite = (d) => ({ fechaLimite: finDelDia(d), estadoApi: 'ASIGNADA' });
 
-    it('vence hoy', () => {
-      expect(describirPlazo(conLimite(13), ahora)).toMatchObject({ estado: 'vigente', texto: 'Vence hoy' });
+    it('con menos de 24 h muestra las horas completas restantes', () => {
+      // 13 nov 23:59:59 - 13 nov 10:00 = 13 h 59 min
+      expect(describirPlazo(conLimite(13), ahora)).toMatchObject({ estado: 'vigente', texto: 'Vence en 13 h' });
+      const s = { fechaLimite: local(14, 9, 59).toISOString(), estadoApi: 'ASIGNADA' }; // 23 h 59 min
+      expect(describirPlazo(s, ahora)).toMatchObject({ estado: 'vigente', texto: 'Vence en 23 h' });
+    });
+
+    it('con menos de 1 h muestra "Vence en menos de 1 h"', () => {
+      const s = { fechaLimite: local(13, 10, 30).toISOString(), estadoApi: 'ASIGNADA' };
+      expect(describirPlazo(s, ahora)).toMatchObject({ estado: 'vigente', texto: 'Vence en menos de 1 h' });
+    });
+
+    it('con 24 h exactas ya cuenta en días', () => {
+      const s = { fechaLimite: local(14, 10).toISOString(), estadoApi: 'ASIGNADA' };
+      expect(describirPlazo(s, ahora)).toMatchObject({ estado: 'vigente', texto: 'Vence en 1 día' });
     });
 
     it('vence en 1 día (singular)', () => {
@@ -95,6 +109,19 @@ describe('config/vigencia.js: fechaLimite (modo mocks)', () => {
     it('retorna null si no hay fecha límite', () => {
       expect(describirPlazo({ estadoApi: 'ASIGNADA' }, ahora)).toBeNull();
       expect(describirPlazo(null, ahora)).toBeNull();
+    });
+  });
+
+  describe('formatearFechaHoraLima', () => {
+    it('formatea fecha y hora en America/Lima sin importar la zona del equipo', () => {
+      const texto = formatearFechaHoraLima(new Date('2026-11-14T03:00:00Z')); // 13 nov, 22:00 Lima
+      expect(texto).toMatch(/^13 nov\.? 2026/);
+      expect(texto).toMatch(/10:00/);
+    });
+
+    it('retorna cadena vacía ante valores inválidos', () => {
+      expect(formatearFechaHoraLima(null)).toBe('');
+      expect(formatearFechaHoraLima(new Date('x'))).toBe('');
     });
   });
 

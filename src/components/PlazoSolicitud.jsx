@@ -1,9 +1,9 @@
 /**
  * PlazoSolicitud.jsx — Muestra la fecha límite de atención y el tiempo restante.
  *
- * Usa `fechaLimite` de la solicitud (o el respaldo de VIGENCIA en modo mocks).
- * Si no hay fecha límite disponible no renderiza nada: el backend aún no
- * devuelve el campo en SolicitudResponse.
+ * Usa `fechaLimite` de la solicitud (llega en SolicitudResponse; en modo mocks hay
+ * respaldo con VIGENCIA). Si no hay fecha límite disponible no renderiza nada.
+ * La fecha y hora se muestran siempre en America/Lima, con el texto "(hora de Lima)".
  *
  * Variantes:
  *  - "info"   (por defecto): celda para `.info-grid` con etiqueta "Fecha límite".
@@ -11,13 +11,13 @@
  * `fallback` se renderiza cuando no hay fecha límite (por defecto, nada).
  */
 import Badge from './Badge';
-import { describirPlazo, formatearFechaVisual } from '../config/vigencia';
+import { describirPlazo, formatearFechaHoraLima } from '../config/vigencia';
 
 export default function PlazoSolicitud({ solicitud, variant = 'info', ahora, fallback = null }) {
   const plazo = describirPlazo(solicitud, ahora);
   if (!plazo) return fallback;
 
-  const fecha = formatearFechaVisual(plazo.fecha);
+  const fecha = `${formatearFechaHoraLima(plazo.fecha)} (hora de Lima)`;
   const vencida = plazo.estado === 'vencida';
   const textoClass = `plazo-texto${vencida ? ' plazo-vencida' : ''}`;
 
