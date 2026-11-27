@@ -128,15 +128,22 @@ export function describirPlazo(solicitud, ahora) {
     return { fecha, estado: 'vencida', texto };
   }
 
+  return { fecha, estado: 'vigente', texto: textoRestante(fecha, ref) };
+}
+
+/**
+ * Tiempo restante hasta una fecha límite vigente:
+ * "Vence en N días" (24 h o más, días de calendario en Lima) o "Vence en X h".
+ */
+export function textoRestante(fecha, ahora) {
+  const ref = ahora instanceof Date ? ahora : new Date();
+  const restanteMs = fecha.getTime() - ref.getTime();
   if (restanteMs < 24 * MS_HORA) {
     const horas = Math.floor(restanteMs / MS_HORA);
-    const texto = horas < 1 ? 'Vence en menos de 1 h' : `Vence en ${horas} h`;
-    return { fecha, estado: 'vigente', texto };
+    return horas < 1 ? 'Vence en menos de 1 h' : `Vence en ${horas} h`;
   }
-
   const dias = Math.max(1, diasCalendario(ref, fecha));
-  const texto = dias === 1 ? 'Vence en 1 día' : `Vence en ${dias} días`;
-  return { fecha, estado: 'vigente', texto };
+  return dias === 1 ? 'Vence en 1 día' : `Vence en ${dias} días`;
 }
 
 /** Formatea una fecha como "YYYY-MM-DD" en hora local (para <input type="date">). */

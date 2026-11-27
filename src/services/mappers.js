@@ -87,6 +87,8 @@ export function mapSolicitud(s) {
     categoria:          s.categoriaNombre ?? '',
     prioridadId:        s.prioridadId ?? null,
     prioridad:          s.prioridadNombre ?? '',
+    // Opcional: el backend aún no lo devuelve; si falta, el plazo usa el nombre normalizado
+    prioridadCodigo:    s.prioridadCodigo ?? '',
     areaId:             s.areaId ?? null,
     area:               s.areaNombre ?? '',
     // Responsable
