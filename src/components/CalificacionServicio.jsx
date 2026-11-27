@@ -19,6 +19,7 @@ import ErrorState from './ErrorState';
 import { CALIFICACION } from '../config/constants';
 import {
   calificacionDisponible,
+  esVistaPreviaLocal,
   esCalificable,
   plazoCalificacionVigente,
   MENSAJE_PLAZO_CALIFICAR_TERMINADO,
@@ -170,6 +171,9 @@ export default function CalificacionServicio({ solicitud, puedeCalificar = false
   return (
     <section className="panel status-panel calificacion-panel" aria-labelledby="calificacion-titulo">
       <h2 id="calificacion-titulo" className="card-label">Calificación del servicio</h2>
+      {esVistaPreviaLocal() && (
+        <p className="muted-note">Vista previa: la calificación se guarda solo en este navegador.</p>
+      )}
       {contenido}
     </section>
   );

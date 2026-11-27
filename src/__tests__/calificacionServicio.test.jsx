@@ -51,6 +51,18 @@ describe('CalificacionServicio', () => {
     expect(await screen.findByText('El solicitante aún no ha calificado este servicio.')).toBeInTheDocument();
   });
 
+  it('en vista previa local avisa que la calificación se guarda solo en este navegador', async () => {
+    vi.spyOn(calificacionesService, 'esVistaPreviaLocal').mockReturnValue(true);
+    render(<CalificacionServicio solicitud={sinCalificar} puedeCalificar />);
+    expect(await screen.findByText('Vista previa: la calificación se guarda solo en este navegador.')).toBeInTheDocument();
+  });
+
+  it('en modo mocks no muestra el aviso de vista previa', async () => {
+    render(<CalificacionServicio solicitud={sinCalificar} puedeCalificar />);
+    await screen.findByRole('button', { name: 'Enviar calificación' });
+    expect(screen.queryByText(/Vista previa/)).not.toBeInTheDocument();
+  });
+
   describe('plazo de 168 h tras el cierre', () => {
     const cierre = '2026-11-10T15:00:00Z';
     const cerradaSinNota = { codigo: 'SIG-00999', estadoApi: 'CERRADA', estado: 'Cerrada', cerradaEn: cierre };
