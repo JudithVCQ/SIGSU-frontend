@@ -15,11 +15,10 @@ import Icon from '../components/Icon';
 import { SkeletonFilas, SkeletonKpis } from '../components/Skeleton';
 import EmptyState from '../components/EmptyState';
 import ErrorState from '../components/ErrorState';
+import { formatPromedio, textoPromedioCalificacion, describirParticipacion } from '../utils/formatoCalificacion';
 import './dashboard.css';
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
-
-const formatPromedio = (n) => (typeof n === 'number' ? n.toFixed(1) : '—');
 
 export default function SupervisorDashboard() {
   const navigate  = useNavigate();
@@ -115,13 +114,12 @@ export default function SupervisorDashboard() {
         <KpiCard number={String(kpis?.vencidas ?? 0)}   label="Vencidas"             change="Superan plazo de atención" tone="danger" icon="alert" />
         {mostrarCalificacion && (
           <KpiCard
-            number={loadingCal ? '…' : (resumenCal?.total ? `${formatPromedio(resumenCal.promedio)} / 5` : '—')}
+            number={loadingCal ? '…' : errorCal ? '—' : textoPromedioCalificacion(resumenCal)}
             label="Calificación promedio"
             change={
               errorCal ? 'No se pudo cargar'
                 : loadingCal ? ''
-                : resumenCal?.total ? `${resumenCal.total} ${resumenCal.total === 1 ? 'calificación' : 'calificaciones'}`
-                : 'Sin calificaciones aún'
+                : `Participación: ${describirParticipacion(resumenCal?.total ?? 0, kpis?.atendidas)}`
             }
             icon="check"
           />

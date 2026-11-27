@@ -1,0 +1,31 @@
+/**
+ * src/utils/formatoCalificacion.js — Formato de los indicadores de calificación (funciones puras).
+ */
+
+// En CLDR, 'es-PE' usa punto decimal ("4.3"); 'es' usa coma ("4,3"), que es lo que se muestra.
+const FORMATO_PROMEDIO = new Intl.NumberFormat('es', {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+
+/** Promedio con un decimal y coma (ej. 4.25 → "4,3"); '—' si no es un número. */
+export function formatPromedio(n) {
+  return typeof n === 'number' && Number.isFinite(n) ? FORMATO_PROMEDIO.format(n) : '—';
+}
+
+/** Texto del KPI de promedio: "4,3 / 5", o "Sin calificaciones" si no hay notas. */
+export function textoPromedioCalificacion(resumen) {
+  if (!resumen?.total) return 'Sin calificaciones';
+  return `${formatPromedio(resumen.promedio)} / 5`;
+}
+
+/**
+ * Participación = calificadas / atendidas (RESUELTA + CERRADA).
+ * Ej. (2, 3) → "2 de 3 (67 %)". Sin casos atendidos → "Sin datos".
+ */
+export function describirParticipacion(calificadas, atendidas) {
+  if (typeof atendidas !== 'number' || !Number.isFinite(atendidas) || atendidas <= 0) return 'Sin datos';
+  const c = typeof calificadas === 'number' && calificadas > 0 ? calificadas : 0;
+  const pct = Math.round((c / atendidas) * 100);
+  return `${c} de ${atendidas} (${pct} %)`;
+}
