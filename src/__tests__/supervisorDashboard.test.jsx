@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
+import { getSolicitudesMock } from '../mocks/solicitudes';
 import { MemoryRouter } from 'react-router-dom';
 import * as authHook from '../hooks/useAuth';
 import * as calificacionesService from '../services/calificaciones.js';
@@ -42,6 +43,28 @@ describe('SupervisorDashboard', () => {
     renderDashboard();
     expect(await screen.findByText('Sin calificaciones')).toBeInTheDocument();
     expect(screen.getByText('Participación: 0 de 5 (0 %)')).toBeInTheDocument();
+  });
+
+  it('filtros: por prioridad recalcula el total y "Limpiar filtros" lo restablece', async () => {
+    renderDashboard();
+    expect(await screen.findByText('128')).toBeInTheDocument();
+    const altas = getSolicitudesMock().filter((s) => s.prioridad === 'Alta').length;
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Prioridad' }), { target: { value: 'Alta' } });
+    const totalKpi = screen.getByText('Solicitudes totales').previousSibling;
+    expect(totalKpi).toHaveTextContent(String(altas));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }));
+    expect(screen.getByText('128')).toBeInTheDocument();
+  });
+
+  it('filtros: avisa si "Desde" es posterior a "Hasta"', async () => {
+    const { container } = renderDashboard();
+    await screen.findByText('Solicitudes totales');
+    const [desde, hasta] = container.querySelectorAll('.dashboard-filtros input[type="date"]');
+    fireEvent.change(desde, { target: { value: '2026-11-20' } });
+    fireEvent.change(hasta, { target: { value: '2026-11-10' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('no puede ser posterior');
   });
 
   it('saluda según la hora local', async () => {
