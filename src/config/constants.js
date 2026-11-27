@@ -58,4 +58,6 @@ export const CALIFICACION = {
   puntajeMin:    1,
   puntajeMax:    5,
   maxComentario: 500,
+  // RN-017: se puede calificar hasta 168 horas calendario después del cierre
+  horasPlazoTrasCierre: 168,
 };

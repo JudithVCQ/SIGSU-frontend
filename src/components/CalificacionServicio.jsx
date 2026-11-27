@@ -7,6 +7,9 @@
  * - `puedeCalificar`: el solicitante dueño de la solicitud ve el formulario si aún no calificó.
  *   El resto (supervisor, administrador) ve la calificación en solo lectura.
  * - Una sola calificación por solicitud, sin edición.
+ * - CERRADA: se califica hasta 168 h calendario después de `cerradaEn`; pasado ese plazo,
+ *   sin calificación, se muestra "El plazo para calificar terminó" sin formulario.
+ * - `ahora` (opcional) fija la hora de referencia; útil en pruebas.
  */
 import { useState, useEffect, useCallback } from 'react';
 import Button from './Button';
@@ -17,6 +20,8 @@ import { CALIFICACION } from '../config/constants';
 import {
   calificacionDisponible,
   esCalificable,
+  plazoCalificacionVigente,
+  MENSAJE_PLAZO_CALIFICAR_TERMINADO,
   getCalificacion,
   calificarSolicitud,
   validarCalificacion,
@@ -38,8 +43,9 @@ export function Estrellas({ puntaje }) {
   );
 }
 
-export default function CalificacionServicio({ solicitud, puedeCalificar = false }) {
+export default function CalificacionServicio({ solicitud, puedeCalificar = false, ahora }) {
   const visible = Boolean(solicitud) && calificacionDisponible() && esCalificable(solicitud);
+  const plazoVigente = visible && plazoCalificacionVigente(solicitud, ahora ?? new Date());
 
   const [calificacion, setCalificacion] = useState(null);
   const [loading,      setLoading]      = useState(true);
@@ -107,6 +113,8 @@ export default function CalificacionServicio({ solicitud, puedeCalificar = false
         )}
       </div>
     );
+  } else if (!plazoVigente) {
+    contenido = <p className="muted-note">{MENSAJE_PLAZO_CALIFICAR_TERMINADO}</p>;
   } else if (!puedeCalificar) {
     contenido = <p className="muted-note">El solicitante aún no ha calificado este servicio.</p>;
   } else {

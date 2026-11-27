@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   calificacionDisponible,
   esCalificable,
+  plazoCalificacionVigente,
   getCalificacion,
   calificarSolicitud,
   validarCalificacion,
@@ -36,6 +37,40 @@ describe('services/calificaciones.js (modo mocks)', () => {
   it('no permite calificar dos veces la misma solicitud', async () => {
     await calificarSolicitud(resuelta, { puntaje: 5 });
     await expect(calificarSolicitud(resuelta, { puntaje: 3 })).rejects.toThrow('ya fue calificada');
+  });
+
+  describe('plazo para calificar (168 h calendario tras el cierre)', () => {
+    const cierre = new Date('2026-11-10T15:00:00Z');
+    const cerrada = { codigo: 'SIG-00999', estadoApi: 'CERRADA', cerradaEn: cierre.toISOString() };
+    const masHoras = (h) => new Date(cierre.getTime() + h * 3600000);
+
+    it('RESUELTA sin cerrar: siempre se puede calificar', () => {
+      expect(plazoCalificacionVigente(resuelta, new Date('2030-01-01T00:00:00Z'))).toBe(true);
+    });
+
+    it('CERRADA: vigente hasta las 168 h inclusive y vencido después', () => {
+      expect(plazoCalificacionVigente(cerrada, masHoras(1))).toBe(true);
+      expect(plazoCalificacionVigente(cerrada, masHoras(168))).toBe(true);
+      expect(plazoCalificacionVigente(cerrada, new Date(masHoras(168).getTime() + 1000))).toBe(false);
+    });
+
+    it('CERRADA sin cerradaEn: no bloquea (campo opcional)', () => {
+      expect(plazoCalificacionVigente({ estado: 'Cerrada' }, masHoras(500))).toBe(true);
+    });
+
+    it('estado no finalizado: no vigente', () => {
+      expect(plazoCalificacionVigente({ estadoApi: 'EN_ATENCION' })).toBe(false);
+    });
+
+    it('calificarSolicitud rechaza una CERRADA fuera de plazo', async () => {
+      const antigua = { ...cerrada, cerradaEn: new Date(Date.now() - 169 * 3600000).toISOString() };
+      await expect(calificarSolicitud(antigua, { puntaje: 4 })).rejects.toThrow('El plazo para calificar terminó');
+    });
+
+    it('calificarSolicitud acepta una CERRADA dentro del plazo', async () => {
+      const reciente = { ...cerrada, cerradaEn: new Date(Date.now() - 2 * 3600000).toISOString() };
+      await expect(calificarSolicitud(reciente, { puntaje: 4 })).resolves.toMatchObject({ puntaje: 4 });
+    });
   });
 
   it('rechaza solicitudes que no están resueltas ni cerradas', async () => {
