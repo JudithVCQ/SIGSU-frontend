@@ -1,8 +1,10 @@
 import { useState, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { EVIDENCIA } from '../config/constants';
-import { addSolicitudMock, generateNextCodigo } from '../mocks/solicitudes';
-import { crearSolicitud, subirEvidencia } from '../services/solicitudes.js';
+import { addSolicitudMock, generateNextCodigo, getSolicitudesMock } from '../mocks/solicitudes';
+import { crearSolicitud, subirEvidencia, getSolicitudes } from '../services/solicitudes.js';
+import { useAuth } from '../hooks/useAuth';
+import { buscarDuplicadoActivo } from '../utils/duplicados';
 import PageHead from '../components/PageHead';
 import Button from '../components/Button';
 import FormField from '../components/FormField';
@@ -11,9 +13,23 @@ import './solicitudes.css';
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
 
+/**
+ * Solicitudes propias, con el mismo servicio que usa MisSolicitudes.
+ * En modo API, si las solicitudes traen solicitanteId, se filtran por el usuario actual.
+ */
+async function obtenerSolicitudesPropias(userId) {
+  if (USE_MOCKS) return getSolicitudesMock();
+  const lista = await getSolicitudes();
+  if (userId == null) return lista;
+  return lista.filter((s) => s.solicitanteId == null || String(s.solicitanteId) === String(userId));
+}
+
 export default function NuevaSolicitud() {
   const navigate     = useNavigate();
   const fileInputRef = useRef(null);
+  const { user }     = useAuth() ?? {};
+  // RN-021: código de la solicitud activa con el mismo título y ubicación
+  const [duplicadoCodigo, setDuplicadoCodigo] = useState(null);
 
   const [titulo,      setTitulo]      = useState('');
   const [ubicacion,   setUbicacion]   = useState('');
@@ -63,7 +79,24 @@ export default function NuevaSolicitud() {
     setApiError('');
     if (missingCount > 0) return;
 
+    // RN-021: no registrar si ya hay un caso activo con el mismo título y ubicación.
+    // Si la consulta previa falla, se permite el envío (no se bloquea por un error de red).
+    setLoading(true);
+    let duplicado = null;
+    try {
+      const propias = await obtenerSolicitudesPropias(user?.id);
+      duplicado = buscarDuplicadoActivo(propias, { titulo, ubicacion });
+    } catch {
+      duplicado = null;
+    }
+    if (duplicado) {
+      setDuplicadoCodigo(duplicado.codigo || String(duplicado.id));
+      setLoading(false);
+      return;
+    }
+
     if (USE_MOCKS) {
+      setLoading(false);
       const nextCode = generateNextCodigo();
       addSolicitudMock({
         codigo: nextCode,
@@ -80,7 +113,6 @@ export default function NuevaSolicitud() {
       return;
     }
 
-    setLoading(true);
     try {
       const solicitud = await crearSolicitud({
         titulo:      titulo.trim(),
@@ -102,6 +134,11 @@ export default function NuevaSolicitud() {
       }
       setFailedFiles(failed);
     } catch (err) {
+      const original = err?.status === 409 ? err.body?.solicitudOriginalCodigo : null;
+      if (original) {
+        setDuplicadoCodigo(String(original));
+        return;
+      }
       setApiError(err.message ?? 'No se pudo registrar la solicitud. Inténtalo de nuevo.');
     } finally {
       setLoading(false);
@@ -123,8 +160,30 @@ export default function NuevaSolicitud() {
   const handleReset = () => {
     setCreatedCode(null); setSolicitudId(null); setTitulo(''); setUbicacion('');
     setDescripcion(''); setFiles([]); setTried(false); setFileError('');
-    setApiError(''); setFailedFiles([]);
+    setApiError(''); setFailedFiles([]); setDuplicadoCodigo(null);
   };
+
+  if (duplicadoCodigo) {
+    return (
+      <div className="narrow-page">
+        <PageHead title="Registrar solicitud" text="No se registró una nueva solicitud." />
+        <div className="message error" role="alert">
+          <Icon name="alert" />
+          <div>
+            <strong>
+              Ya tienes una solicitud activa con el mismo título y ubicación:{' '}
+              <Link to={`/solicitudes/${duplicadoCodigo}`}>{duplicadoCodigo}</Link>
+            </strong>
+            <p>Puedes seguir su avance desde esa solicitud o volver al formulario para cambiar los datos.</p>
+          </div>
+        </div>
+        <div className="row">
+          <Button onClick={() => navigate(`/solicitudes/${duplicadoCodigo}`)}>Ver solicitud {duplicadoCodigo}</Button>
+          <Button variant="secondary" onClick={() => setDuplicadoCodigo(null)}>Volver al formulario</Button>
+        </div>
+      </div>
+    );
+  }
 
   if (createdCode) {
     return (
