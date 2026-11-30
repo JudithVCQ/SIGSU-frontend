@@ -2,7 +2,10 @@ import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { getSolicitudesMock, SUPERVISOR_KPIS, CARGA_POR_CATEGORIA } from '../mocks/solicitudes';
-import { esVencida } from '../config/vigencia';
+import { aFechaInput, obtenerFechaRegistro } from '../config/vigencia';
+import { solicitudVencida } from '../utils/plazoSolicitud';
+import { CATEGORIAS, PRIORIDADES } from '../config/constants';
+import { getCategorias, getPrioridades } from '../services/catalogos.js';
 import { saludoSegunHora } from '../config/saludo';
 import { getDashboard } from '../services/dashboard.js';
 import { getSolicitudes } from '../services/solicitudes.js';
@@ -15,11 +18,51 @@ import Icon from '../components/Icon';
 import { SkeletonFilas, SkeletonKpis } from '../components/Skeleton';
 import EmptyState from '../components/EmptyState';
 import ErrorState from '../components/ErrorState';
+import FormSelect from '../components/FormSelect';
+import { formatPromedio, textoPromedioCalificacion, describirParticipacion } from '../utils/formatoCalificacion';
 import './dashboard.css';
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
 
-const formatPromedio = (n) => (typeof n === 'number' ? n.toFixed(1) : '—');
+const FILTROS_VACIOS = { desde: '', hasta: '', categoriaId: '', prioridadId: '' };
+
+const ESTADOS_PENDIENTES = ['Pendiente', 'Registrada', 'En evaluación'];
+const ESTADOS_ATENDIDOS  = ['Resuelta', 'Cerrada'];
+
+/**
+ * Modo mocks: aplica los filtros del dashboard sobre la lista simulada.
+ * Fechas por día de registro (YYYY-MM-DD, inclusive); categoría y prioridad por nombre.
+ */
+function filtrarSolicitudesMock(lista, { desde, hasta, categoriaId, prioridadId }) {
+  return lista.filter((s) => {
+    const dia = aFechaInput(obtenerFechaRegistro(s));
+    if (desde && (!dia || dia < desde)) return false;
+    if (hasta && (!dia || dia > hasta)) return false;
+    if (categoriaId && s.categoria !== categoriaId) return false;
+    if (prioridadId && s.prioridad !== prioridadId) return false;
+    return true;
+  });
+}
+
+/** Modo mocks: indicadores calculados a partir de una lista filtrada. */
+function indicadoresDesdeLista(lista) {
+  const atendidas = lista.filter((s) => ESTADOS_ATENDIDOS.includes(s.estado)).length;
+  const porCat = new Map();
+  lista
+    .filter((s) => !ESTADOS_ATENDIDOS.includes(s.estado) && s.categoria)
+    .forEach((s) => porCat.set(s.categoria, (porCat.get(s.categoria) ?? 0) + 1));
+  return {
+    kpis: {
+      total:      lista.length,
+      pendientes: lista.filter((s) => ESTADOS_PENDIENTES.includes(s.estado)).length,
+      atendidas,
+      vencidas:   lista.filter((s) => solicitudVencida(s)).length,
+      porcentajeResuelto: lista.length ? Math.round((atendidas / lista.length) * 100) : 0,
+      tiempoPromedioAtencionHoras: 4,
+    },
+    porCategoria: [...porCat].map(([nombre, total]) => ({ nombre, total })),
+  };
+}
 
 export default function SupervisorDashboard() {
   const navigate  = useNavigate();
@@ -55,10 +98,38 @@ export default function SupervisorDashboard() {
 
   const firstName = user?.nombre ? user.nombre.split(' ')[0] : 'Ana';
 
+  // Filtros de indicadores (GET /api/dashboard: desde, hasta, categoriaId, prioridadId)
+  const [filtros,     setFiltros]     = useState(FILTROS_VACIOS);
+  const [categorias,  setCategorias]  = useState(USE_MOCKS ? CATEGORIAS : []);
+  const [prioridades, setPrioridades] = useState(USE_MOCKS ? PRIORIDADES : []);
+  const [errorCatalogos, setErrorCatalogos] = useState(false);
+  const hayFiltros    = Object.values(filtros).some(Boolean);
+  const rangoInvalido = Boolean(filtros.desde && filtros.hasta && filtros.desde > filtros.hasta);
+  const cambiarFiltro = (campo) => (valor) => setFiltros((f) => ({ ...f, [campo]: valor }));
+
+  useEffect(() => {
+    if (USE_MOCKS) return;
+    Promise.all([getCategorias(), getPrioridades()])
+      .then(([cats, prios]) => {
+        setCategorias(cats);
+        setPrioridades(prios);
+      })
+      .catch(() => setErrorCatalogos(true));
+  }, []);
+
   const cargar = useCallback(() => {
+    if (rangoInvalido) return;
+
     if (USE_MOCKS) {
       const all = getSolicitudesMock();
-      const vencidasCount = all.filter(s => esVencida(s)).length;
+      setItems(all);
+      if (hayFiltros) {
+        const { kpis: k, porCategoria } = indicadoresDesdeLista(filtrarSolicitudesMock(all, filtros));
+        setKpis(k);
+        setCargaCat(porCategoria);
+        return;
+      }
+      const vencidasCount = all.filter(s => solicitudVencida(s)).length;
       setKpis({
         total:      Number(SUPERVISOR_KPIS.totales),
         pendientes: all.filter(s => s.estado === 'Pendiente' || s.estado === 'Registrada' || s.estado === 'En evaluación').length,
@@ -67,7 +138,6 @@ export default function SupervisorDashboard() {
         porcentajeResuelto: 89,
         tiempoPromedioAtencionHoras: 4,
       });
-      setItems(all);
       setCargaCat(CARGA_POR_CATEGORIA.map(c => ({ nombre: c.categoria, total: c.cantidad })));
       return;
     }
@@ -75,7 +145,7 @@ export default function SupervisorDashboard() {
     setLoading(true);
     setError('');
     Promise.all([
-      getDashboard(),
+      getDashboard(filtros),
       getSolicitudes(),
     ])
       .then(([dash, sols]) => {
@@ -85,7 +155,7 @@ export default function SupervisorDashboard() {
       })
       .catch(() => setError('No pudimos cargar los indicadores. Revisa tu conexión e inténtalo de nuevo.'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [filtros, hayFiltros, rangoInvalido]);
 
   useEffect(() => { cargar(); }, [cargar]);
 
@@ -98,6 +168,55 @@ export default function SupervisorDashboard() {
         title={`${saludoSegunHora()}, ${firstName}`}
         text="Este es el estado general de los servicios universitarios."
       />
+
+      <section className="panel dashboard-filtros" aria-labelledby="dashboard-filtros-titulo">
+        <h2 id="dashboard-filtros-titulo" className="sr-only">Filtros de indicadores</h2>
+        <label className={`field${rangoInvalido ? ' field-error' : ''}`}>
+          <span className="field-label">Desde</span>
+          <input
+            type="date"
+            value={filtros.desde}
+            max={filtros.hasta || undefined}
+            aria-invalid={rangoInvalido}
+            onChange={(e) => cambiarFiltro('desde')(e.target.value)}
+          />
+        </label>
+        <label className={`field${rangoInvalido ? ' field-error' : ''}`}>
+          <span className="field-label">Hasta</span>
+          <input
+            type="date"
+            value={filtros.hasta}
+            min={filtros.desde || undefined}
+            aria-invalid={rangoInvalido}
+            onChange={(e) => cambiarFiltro('hasta')(e.target.value)}
+          />
+        </label>
+        <FormSelect
+          label="Categoría"
+          value={filtros.categoriaId}
+          onChange={cambiarFiltro('categoriaId')}
+          options={categorias}
+          placeholder="Todas las categorías"
+          nota={errorCatalogos ? 'No se pudieron cargar las categorías.' : undefined}
+        />
+        <FormSelect
+          label="Prioridad"
+          value={filtros.prioridadId}
+          onChange={cambiarFiltro('prioridadId')}
+          options={prioridades}
+          placeholder="Todas las prioridades"
+          nota={errorCatalogos ? 'No se pudieron cargar las prioridades.' : undefined}
+        />
+        <Button variant="ghost" onClick={() => setFiltros(FILTROS_VACIOS)} disabled={!hayFiltros}>
+          Limpiar filtros
+        </Button>
+        {rangoInvalido && (
+          <p className="error-text dashboard-filtros-error" role="alert">
+            <Icon name="alert" size={14} />
+            La fecha «Desde» no puede ser posterior a «Hasta».
+          </p>
+        )}
+      </section>
 
       {error && !loading && (
         <section className="panel" style={{ marginBottom: '24px' }}>
@@ -115,13 +234,12 @@ export default function SupervisorDashboard() {
         <KpiCard number={String(kpis?.vencidas ?? 0)}   label="Vencidas"             change="Superan plazo de atención" tone="danger" icon="alert" />
         {mostrarCalificacion && (
           <KpiCard
-            number={loadingCal ? '…' : (resumenCal?.total ? `${formatPromedio(resumenCal.promedio)} / 5` : '—')}
+            number={loadingCal ? '…' : errorCal ? '—' : textoPromedioCalificacion(resumenCal)}
             label="Calificación promedio"
             change={
               errorCal ? 'No se pudo cargar'
                 : loadingCal ? ''
-                : resumenCal?.total ? `${resumenCal.total} ${resumenCal.total === 1 ? 'calificación' : 'calificaciones'}`
-                : 'Sin calificaciones aún'
+                : `Participación: ${describirParticipacion(resumenCal?.total ?? 0, kpis?.atendidas)}`
             }
             icon="check"
           />

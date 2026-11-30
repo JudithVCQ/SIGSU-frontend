@@ -13,7 +13,8 @@ import {
   mapEvidencia,
   formatTamano,
 } from '../services/mappers.js';
-import { aFechaInput, fechaInputAIso, describirPlazo } from '../config/vigencia.js';
+import { aFechaInput, fechaInputAIso } from '../config/vigencia.js';
+import { limiteResolucion } from '../utils/plazoSolicitud.js';
 
 describe('mappers.js', () => {
   describe('parseFechaBackend (fechas del backend en UTC sin zona)', () => {
@@ -36,15 +37,14 @@ describe('mappers.js', () => {
       expect(parseFechaBackend('')).toBeNull();
     });
 
-    it('ida y vuelta: la fecha límite elegida por el supervisor se muestra igual al solicitante', () => {
-      // El supervisor elige el 15/11; el front envía el fin de ese día local en UTC.
-      const enviada = fechaInputAIso('2026-11-15');
-      // El backend (LocalDateTime) la devuelve sin la "Z".
-      const devuelta = enviada.replace(/\.\d+Z$/, '').replace(/Z$/, '');
-      const mapped = mapSolicitud({ id: 9, estado: 'ASIGNADA', fechaLimite: devuelta });
+    it('limiteResolucion del backend (UTC sin zona) se muestra con la misma fecha', () => {
+      // Fin del 15/11 en hora local, tal como lo devolvería el backend (LocalDateTime, sin "Z").
+      const devuelta = fechaInputAIso('2026-11-15').replace(/\.\d+Z$/, '').replace(/Z$/, '');
+      const mapped = mapSolicitud({ id: 9, estado: 'ASIGNADA', limiteResolucion: devuelta });
 
-      expect(aFechaInput(new Date(mapped.fechaLimite))).toBe('2026-11-15');
-      expect(aFechaInput(describirPlazo(mapped, new Date(2026, 10, 13, 10)).fecha)).toBe('2026-11-15');
+      expect(aFechaInput(new Date(mapped.limiteResolucion))).toBe('2026-11-15');
+      expect(aFechaInput(limiteResolucion(mapped).fecha)).toBe('2026-11-15');
+      expect(limiteResolucion(mapped).calculado).toBe(false);
       expect(formatFechaVisual(devuelta)).toBe('15 nov, 2026');
     });
 
@@ -67,8 +67,12 @@ describe('mappers.js', () => {
         actualizadoEn: '2026-11-14T10:00:00',
         resueltaEn:    '2026-11-14T12:00:00.5',
         cerradaEn:     '2026-11-14T15:00:00Z',
+        limiteRevision:   '2026-11-14T15:00:00',
+        limiteResolucion: '2026-11-16T04:59:59',
         fechaLimite:   '2026-11-16T04:59:59',
       });
+      expect(m.limiteRevision).toBe('2026-11-14T15:00:00Z');
+      expect(m.limiteResolucion).toBe('2026-11-16T04:59:59Z');
       expect(m.creadoEn).toBe('2026-11-13T23:36:09Z');
       expect(m.actualizadoEn).toBe('2026-11-14T10:00:00Z');
       expect(m.resueltaEn).toBe('2026-11-14T12:00:00.5Z');
@@ -83,6 +87,41 @@ describe('mappers.js', () => {
       expect(a.asignadaEn).toBe('2026-11-13T23:36:09Z');
       expect(a.finalizadaEn).toBe('2026-11-14T01:00:00Z');
       expect(mapAsignacion({ id: 2 }).finalizadaEn).toBeNull();
+    });
+  });
+
+  describe('autores según el contrato (con respaldo a los nombres antiguos)', () => {
+    it('mapSeguimiento lee autorId / autorNombre', () => {
+      const m = mapSeguimiento({ id: 1, tipo: 'ACCION', contenido: 'Cambio de cable', autorId: 9, autorNombre: 'Diego Morales', creadoEn: '2026-11-13T23:36:09' });
+      expect(m).toMatchObject({ autorId: 9, autorNombre: 'Diego Morales', nombre: 'Diego Morales', creadoPorId: 9, tipo: 'ACCION', texto: 'Cambio de cable' });
+    });
+
+    it('mapSeguimiento: creadoPorId / creadoPorNombre como respaldo; "Usuario" si no hay autor', () => {
+      expect(mapSeguimiento({ id: 2, creadoPorId: 4, creadoPorNombre: 'Ana' })).toMatchObject({ autorId: 4, nombre: 'Ana', creadoPorId: 4 });
+      expect(mapSeguimiento({ id: 3, autorNombre: 'Nuevo', creadoPorNombre: 'Viejo' }).nombre).toBe('Nuevo');
+      expect(mapSeguimiento({ id: 4 })).toMatchObject({ autorId: null, autorNombre: '', nombre: 'Usuario' });
+    });
+
+    it('mapHistorialItem lee actorId / actorNombre', () => {
+      const m = mapHistorialItem({ id: 1, estadoOrigen: 'ASIGNADA', estadoDestino: 'EN_ATENCION', actorId: 9, actorNombre: 'Diego Morales' });
+      expect(m).toMatchObject({ actorId: 9, actorNombre: 'Diego Morales', cambiadoPor: 'Diego Morales', cambiadoPorId: 9, estadoDestino: 'En atención' });
+    });
+
+    it('mapHistorialItem: cambiadoPorId / cambiadoPorNombre como respaldo', () => {
+      expect(mapHistorialItem({ id: 2, cambiadoPorId: 3, cambiadoPorNombre: 'Ana' })).toMatchObject({ actorId: 3, cambiadoPor: 'Ana' });
+      expect(mapHistorialItem({ id: 3, actorNombre: 'Nuevo', cambiadoPorNombre: 'Viejo' }).cambiadoPor).toBe('Nuevo');
+      expect(mapHistorialItem({ id: 4 })).toMatchObject({ actorId: null, cambiadoPor: '' });
+    });
+
+    it('mapAsignacion lee supervisorId / supervisorNombre', () => {
+      const m = mapAsignacion({ id: 1, solicitudId: 7, tecnicoId: 9, tecnicoNombre: 'Diego Morales', supervisorId: 2, supervisorNombre: 'Ana Supervisora' });
+      expect(m).toMatchObject({ supervisorId: 2, supervisorNombre: 'Ana Supervisora', asignadoPorId: 2, asignadoPor: 'Ana Supervisora', tecnico: 'Diego Morales' });
+    });
+
+    it('mapAsignacion: asignadoPorId / asignadoPorNombre como respaldo', () => {
+      expect(mapAsignacion({ id: 2, asignadoPorId: 3, asignadoPorNombre: 'Ana' })).toMatchObject({ supervisorId: 3, asignadoPor: 'Ana' });
+      expect(mapAsignacion({ id: 3, supervisorNombre: 'Nuevo', asignadoPorNombre: 'Viejo' }).asignadoPor).toBe('Nuevo');
+      expect(mapAsignacion({ id: 4 })).toMatchObject({ supervisorId: null, asignadoPor: '' });
     });
   });
 
@@ -131,14 +170,54 @@ describe('mappers.js', () => {
       expect(mapSolicitud(undefined)).toBeNull();
     });
 
-    it('mapSolicitud conserva fechaLimite cuando el backend la devuelve', () => {
+    it('mapSolicitud conserva fechaLimite solo como respaldo si llegara', () => {
       const raw = { id: 3, codigo: 'SOL-003', estado: 'ASIGNADA', fechaLimite: '2026-11-16T04:59:59.000Z' };
       expect(mapSolicitud(raw).fechaLimite).toBe('2026-11-16T04:59:59.000Z');
     });
 
-    it('mapSolicitud deja fechaLimite en null si el backend no la devuelve', () => {
-      const raw = { id: 4, codigo: 'SOL-004', estado: 'ASIGNADA' };
-      expect(mapSolicitud(raw).fechaLimite).toBeNull();
+    it('mapSolicitud deja los límites en null si el backend no los devuelve', () => {
+      const m = mapSolicitud({ id: 4, codigo: 'SOL-004', estado: 'ASIGNADA' });
+      expect(m.limiteRevision).toBeNull();
+      expect(m.limiteResolucion).toBeNull();
+      expect(m.fechaLimite).toBeNull();
+    });
+
+    it('mapSolicitud mapea cierre, duplicada, calificación y reapertura', () => {
+      const m = mapSolicitud({
+        id: 5,
+        estado: 'CERRADA',
+        tipoCierre: 'DUPLICADA',
+        solicitudPrincipalId: 2,
+        solicitudPrincipalCodigo: 'SOL-2026-000002',
+        calificacion: { nota: 4, comentario: 'Bien', creadoEn: '2026-11-20T15:00:00' },
+        reaperturaPendiente: true,
+      });
+      expect(m.tipoCierre).toBe('DUPLICADA');
+      expect(m.solicitudPrincipalId).toBe(2);
+      expect(m.solicitudPrincipalCodigo).toBe('SOL-2026-000002');
+      expect(m.calificacion).toEqual({ nota: 4, comentario: 'Bien', creadoEn: '2026-11-20T15:00:00Z' });
+      expect(m.reaperturaPendiente).toBe(true);
+    });
+
+    it('mapSolicitud usa valores seguros si faltan los campos nuevos', () => {
+      const m = mapSolicitud({ id: 6, estado: 'RESUELTA' });
+      expect(m.tipoCierre).toBe('');
+      expect(m.solicitudPrincipalId).toBeNull();
+      expect(m.solicitudPrincipalCodigo).toBe('');
+      expect(m.calificacion).toBeNull();
+      expect(m.reaperturaPendiente).toBe(false);
+    });
+
+    it('prioridadCodigo sale del catálogo /api/prioridades por prioridadId, no de SolicitudResponse', () => {
+      const prioridades = [{ id: 7, codigo: 'ALTA', nombre: 'Muy urgente' }];
+      const raw = { id: 8, estado: 'ASIGNADA', prioridadId: 7, prioridadNombre: 'Muy urgente', prioridadCodigo: 'BAJA' };
+      expect(mapSolicitud(raw, { prioridades }).prioridadCodigo).toBe('ALTA');
+    });
+
+    it('sin catálogo, prioridadCodigo usa el nombre normalizado', () => {
+      expect(mapSolicitud({ id: 9, prioridadId: 1, prioridadNombre: 'Media' }).prioridadCodigo).toBe('MEDIA');
+      expect(mapSolicitud({ id: 10, prioridadNombre: 'Básica' }).prioridadCodigo).toBe('BASICA');
+      expect(mapSolicitud({ id: 11 }).prioridadCodigo).toBe('');
     });
   });
 
@@ -151,8 +230,8 @@ describe('mappers.js', () => {
       tipoMime: 'image/jpeg',
       tamanoBytes: 1887436,
       archivoUrl: 'https://res.cloudinary.com/demo/image/upload/v1/solicitud_11_abc.jpg',
-      cargadoPorId: 5,
-      cargadoPorNombre: 'Camila Rojas',
+      autorId: 5,
+      autorNombre: 'Camila Rojas',
       creadoEn: '2026-11-13T23:36:09',
     };
 
@@ -169,8 +248,18 @@ describe('mappers.js', () => {
         url: raw.archivoUrl,
         nombre: 'proyector.jpg',
         tamano: '1.8 MB',
+        autorId: 5,
+        autorNombre: 'Camila Rojas',
+        cargadoPorId: 5,
         cargadoPor: 'Camila Rojas',
       });
+    });
+
+    it('usa cargadoPorId / cargadoPorNombre solo como respaldo', () => {
+      const antiguo = mapEvidencia({ id: 32, cargadoPorId: 6, cargadoPorNombre: 'Luis Torres' });
+      expect(antiguo).toMatchObject({ autorId: 6, autorNombre: 'Luis Torres', cargadoPor: 'Luis Torres' });
+      const ambos = mapEvidencia({ ...raw, cargadoPorId: 6, cargadoPorNombre: 'Luis Torres' });
+      expect(ambos).toMatchObject({ autorId: 5, autorNombre: 'Camila Rojas', cargadoPor: 'Camila Rojas' });
     });
 
     it('convierte creadoEn como UTC', () => {

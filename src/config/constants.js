@@ -47,15 +47,11 @@ export const EVIDENCIA = {
   formatosTexto: 'PNG, JPG o PDF · Máximo 3 archivos de 5 MB',
 };
 
-// SUPUESTO de plazo por prioridad (RF-034); fechaLimite no viene en SolicitudResponse
-export const VIGENCIA = {
-  plazoDiasPorPrioridad: { Alta: 2, Media: 5, Baja: 10 },
-  plazoDiasSinPrioridad: 2,
-};
-
 // Calificación del servicio (reglas definidas por el equipo; backend sin endpoint aún)
 export const CALIFICACION = {
   puntajeMin:    1,
   puntajeMax:    5,
   maxComentario: 500,
+  // RN-017: se puede calificar hasta 168 horas calendario después del cierre
+  horasPlazoTrasCierre: 168,
 };

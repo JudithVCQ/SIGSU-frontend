@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { getSolicitudesMock } from '../mocks/solicitudes';
-import { esVencida } from '../config/vigencia';
+import { solicitudVencida } from '../utils/plazoSolicitud';
 import { getSolicitudes } from '../services/solicitudes.js';
 import { getCategorias, getPrioridades } from '../services/catalogos.js';
 import { ESTADOS, ROLES } from '../config/constants';
@@ -93,7 +93,7 @@ export default function BandejaSolicitudes() {
         const matchEstado    = !estadoFilter || r.estado === estadoFilter;
         const matchCategoria = !categoriaId  || r.categoria === categoriaId;
         const matchPrioridad = !prioridadId  || r.prioridad === prioridadId;
-        const matchVencida   = !soloVencidas || esVencida(r);
+        const matchVencida   = !soloVencidas || solicitudVencida(r);
         const target = `${r.codigo} ${r.titulo} ${r.categoria} ${r.descripcion || ''}`.toLowerCase();
         const matchQuery = !query.trim() || target.includes(query.trim().toLowerCase());
         return matchEstado && matchCategoria && matchPrioridad && matchVencida && matchQuery;

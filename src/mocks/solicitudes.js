@@ -1,5 +1,7 @@
 // TEMPORAL: datos simulados. Se elimina al conectar el backend; reemplazar por src/services/.
-import { formatearFechaVisual, esVencida } from '../config/vigencia';
+import { formatearFechaVisual } from '../config/vigencia';
+import { solicitudVencida } from '../utils/plazoSolicitud';
+import { codigoPrioridad } from '../config/plazos';
 
 function haceDias(diasAtras) {
   const d = new Date();
@@ -8,18 +10,55 @@ function haceDias(diasAtras) {
 }
 
 /**
- * fechaLimite tal como la enviaría el supervisor al clasificar (fin del día local, ISO).
- * Simula el campo que el backend devolverá en SolicitudResponse. Las solicitudes
- * sin fechaLimite usan el respaldo de VIGENCIA (ver config/vigencia.js).
+ * limiteResolucion tal como lo devolvería el backend en SolicitudResponse (ISO UTC).
+ * Las solicitudes sin limiteRevision / limiteResolucion usan el cálculo local de la
+ * política de plazos como respaldo (ver utils/plazoSolicitud.js).
  */
-function fechaLimiteEn(diasDesdeHoy) {
+function limiteEn(diasDesdeHoy) {
   const d = new Date();
   d.setDate(d.getDate() + diasDesdeHoy);
   d.setHours(23, 59, 59, 0);
   return d.toISOString();
 }
 
-export const INITIAL_SOLICITUDES = [
+/**
+ * Completa una solicitud mock con los campos de SolicitudResponse (ya mapeados):
+ * limiteRevision, limiteResolucion, tipoCierre, solicitudPrincipalId/Codigo,
+ * calificacion y reaperturaPendiente. Los límites ausentes quedan en null para
+ * que se use el cálculo local de respaldo.
+ * Comentarios y evidencias llevan también el autor con el nombre del contrato
+ * (autorNombre), igual que la salida de mapSeguimiento y mapEvidencia.
+ */
+function conCamposContrato(s) {
+  const cerrada = s.estadoApi === 'CERRADA' || s.estado === 'Cerrada';
+  return {
+    prioridadCodigo:          codigoPrioridad(s.prioridad),
+    limiteRevision:           null,
+    limiteResolucion:         null,
+    tipoCierre:               cerrada ? 'RESUELTA' : '',
+    solicitudPrincipalId:     null,
+    solicitudPrincipalCodigo: '',
+    calificacion:             null,
+    reaperturaPendiente:      false,
+    ...s,
+    comentarios: (s.comentarios ?? []).map(conAutorComentario),
+    evidencias:  (s.evidencias ?? []).map((e) => conAutorEvidencia(e, s.solicitante)),
+  };
+}
+
+/** Comentario mock con autorNombre (SeguimientoResponse) además del alias `nombre`. */
+function conAutorComentario(c) {
+  const autorNombre = c.autorNombre ?? c.nombre ?? '';
+  return { autorId: null, ...c, autorNombre, nombre: c.nombre ?? autorNombre };
+}
+
+/** Evidencia mock con autorNombre (EvidenciaResponse); por defecto, quien registró la solicitud. */
+function conAutorEvidencia(e, solicitante) {
+  const autorNombre = e.autorNombre ?? e.cargadoPor ?? solicitante ?? '';
+  return { autorId: null, ...e, autorNombre, cargadoPor: e.cargadoPor ?? autorNombre };
+}
+
+const SOLICITUDES_BASE = [
   {
     id: 133,
     codigo: 'SIG-00133',
@@ -83,9 +122,9 @@ export const INITIAL_SOLICITUDES = [
     categoria: 'Soporte informático',
     estado: 'Asignada',
     estadoApi: 'ASIGNADA',
-    prioridad: 'Alta', // fechaLimite explícita: vence hoy -> EN PLAZO
+    prioridad: 'Alta', // limiteResolucion del backend: vence hoy -> EN PLAZO
     fechaRegistro: haceDias(1),
-    fechaLimite: fechaLimiteEn(0),
+    limiteResolucion: limiteEn(0),
     fecha: formatearFechaVisual(haceDias(1)),
     ubicacion: 'Pabellón B - Laboratorio 4',
     responsable: 'Diego Morales',
@@ -124,9 +163,9 @@ export const INITIAL_SOLICITUDES = [
     categoria: 'Soporte informático',
     estado: 'Asignada',
     estadoApi: 'ASIGNADA',
-    prioridad: 'Media', // fechaLimite explícita (ajustada por el supervisor): vence en 1 día -> EN PLAZO
+    prioridad: 'Media', // limiteResolucion del backend: vence en 1 día -> EN PLAZO
     fechaRegistro: haceDias(2),
-    fechaLimite: fechaLimiteEn(1),
+    limiteResolucion: limiteEn(1),
     fecha: formatearFechaVisual(haceDias(2)),
     ubicacion: 'Pabellón A - Sala de Profesores',
     responsable: 'Diego Morales',
@@ -167,7 +206,7 @@ export const INITIAL_SOLICITUDES = [
     estadoApi: 'RESUELTA',
     prioridad: 'Media',
     fechaRegistro: haceDias(9),
-    fechaLimite: fechaLimiteEn(-4), // Resuelta: se muestra la fecha sin cuenta regresiva
+    limiteResolucion: limiteEn(-4), // Resuelta: se muestra la fecha sin cuenta regresiva
     fecha: formatearFechaVisual(haceDias(9)),
     ubicacion: 'Biblioteca Central - Sala 2',
     responsable: 'Carlos Peña',
@@ -219,6 +258,7 @@ export const INITIAL_SOLICITUDES = [
     estadoApi: 'CERRADA',
     prioridad: 'Baja',
     fechaRegistro: haceDias(15),
+    cerradaEn: haceDias(13).toISOString(),
     fecha: formatearFechaVisual(haceDias(15)),
     ubicacion: 'Pabellón B - Patio central',
     responsable: 'Diego Morales',
@@ -241,6 +281,7 @@ export const INITIAL_SOLICITUDES = [
     estadoApi: 'CERRADA',
     prioridad: 'Alta',
     fechaRegistro: haceDias(20),
+    cerradaEn: haceDias(18).toISOString(),
     fecha: formatearFechaVisual(haceDias(20)),
     ubicacion: 'Pabellón D - Laboratorio 2',
     responsable: 'Carlos Peña',
@@ -262,6 +303,7 @@ export const INITIAL_SOLICITUDES = [
     estadoApi: 'CERRADA',
     prioridad: 'Baja',
     fechaRegistro: haceDias(25),
+    cerradaEn: haceDias(23).toISOString(),
     fecha: formatearFechaVisual(haceDias(25)),
     ubicacion: 'Pabellón C - Oficina 101',
     responsable: 'Carlos Peña',
@@ -275,6 +317,8 @@ export const INITIAL_SOLICITUDES = [
     comentarios: [],
   },
 ];
+
+export const INITIAL_SOLICITUDES = SOLICITUDES_BASE.map(conCamposContrato);
 
 let inMemorySolicitudes = [...INITIAL_SOLICITUDES];
 let nextIdCounter = 134;
@@ -318,11 +362,11 @@ export function getSolicitudesPorSolicitanteMock(solicitanteId, excluirSolicitud
 
 export function addSolicitudMock(nueva) {
   const registroDate = nueva.fechaRegistro || new Date();
-  const conFecha = {
+  const conFecha = conCamposContrato({
     ...nueva,
     fechaRegistro: registroDate,
     fecha: nueva.fecha || formatearFechaVisual(registroDate),
-  };
+  });
   inMemorySolicitudes = [conFecha, ...inMemorySolicitudes];
   return conFecha;
 }
@@ -344,7 +388,7 @@ export function addComentarioSolicitud(codigo, comentario) {
     if (s.codigo !== codigo) return s;
     return {
       ...s,
-      comentarios: [...(s.comentarios || []), comentario],
+      comentarios: [...(s.comentarios || []), conAutorComentario(comentario)],
     };
   });
   return inMemorySolicitudes.find((s) => s.codigo === codigo);
@@ -355,14 +399,14 @@ export function addEvidenciasSolicitud(codigo, nuevasEvidencias = []) {
     if (s.codigo !== codigo) return s;
     return {
       ...s,
-      evidencias: [...(s.evidencias || []), ...nuevasEvidencias],
+      evidencias: [...(s.evidencias || []), ...nuevasEvidencias.map((e) => conAutorEvidencia(e, null))],
     };
   });
   return inMemorySolicitudes.find((s) => s.codigo === codigo);
 }
 
 export function getSolicitudesVencidas() {
-  return inMemorySolicitudes.filter((s) => esVencida(s));
+  return inMemorySolicitudes.filter((s) => solicitudVencida(s));
 }
 
 export function generateNextCodigo() {

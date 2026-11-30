@@ -61,3 +61,41 @@
 .calificacion-tecnicos {
   margin-top: 18px;
 }
+
+/* Filtros de indicadores (desde, hasta, categoría, prioridad) */
+.dashboard-filtros {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+  gap: 12px;
+  align-items: end;
+  padding: 16px 20px;
+  margin-bottom: 18px;
+}
+
+.dashboard-filtros .btn {
+  min-height: 44px;
+}
+
+.dashboard-filtros-error {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  .dashboard-filtros {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dashboard-filtros .btn {
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
+}
+
+@media (max-width: 639px) {
+  .dashboard-filtros {
+    grid-template-columns: 1fr;
+    padding: 14px;
+    margin-bottom: 12px;
+  }
+}
