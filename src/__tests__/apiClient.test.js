@@ -185,6 +185,40 @@ describe('services/apiClient.js', () => {
       const res = await request('/api/areas');
       expect(res).toEqual(dataMock);
     });
+
+    const duplicada = {
+      status: 409,
+      error: 'Conflict',
+      message: 'Ya tienes una solicitud activa con el mismo título y ubicación.',
+      codigo: 'SOLICITUD_DUPLICADA',
+      solicitudExistenteId: 3,
+      solicitudExistenteCodigo: 'SOL-2026-000003',
+    };
+
+    it('409 de duplicado: expone status, mensaje del backend y el cuerpo completo en err.body', async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        status: 409,
+        ok: false,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => duplicada,
+      });
+      const err = await request('/api/solicitudes', { method: 'POST' }).catch((e) => e);
+      expect(err.status).toBe(409);
+      expect(err.message).toBe(duplicada.message);
+      expect(err.body).toEqual(duplicada);
+    });
+
+    it('409 con JSON servido como texto: también expone el cuerpo como objeto', async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        status: 409,
+        ok: false,
+        headers: new Headers({ 'content-type': 'text/plain' }),
+        text: async () => JSON.stringify(duplicada),
+      });
+      const err = await request('/api/solicitudes', { method: 'POST' }).catch((e) => e);
+      expect(err.body.codigo).toBe('SOLICITUD_DUPLICADA');
+      expect(err.body.solicitudExistenteCodigo).toBe('SOL-2026-000003');
+    });
   });
 });
 

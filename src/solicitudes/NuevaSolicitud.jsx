@@ -28,8 +28,8 @@ export default function NuevaSolicitud() {
   const navigate     = useNavigate();
   const fileInputRef = useRef(null);
   const { user }     = useAuth() ?? {};
-  // RN-021: código de la solicitud activa con el mismo título y ubicación
-  const [duplicadoCodigo, setDuplicadoCodigo] = useState(null);
+  // RN-021: solicitud activa con el mismo título y ubicación ({ codigo, id })
+  const [duplicado, setDuplicado] = useState(null);
 
   const [titulo,      setTitulo]      = useState('');
   const [ubicacion,   setUbicacion]   = useState('');
@@ -82,15 +82,15 @@ export default function NuevaSolicitud() {
     // RN-021: no registrar si ya hay un caso activo con el mismo título y ubicación.
     // Si la consulta previa falla, se permite el envío (no se bloquea por un error de red).
     setLoading(true);
-    let duplicado = null;
+    let existente = null;
     try {
       const propias = await obtenerSolicitudesPropias(user?.id);
-      duplicado = buscarDuplicadoActivo(propias, { titulo, ubicacion });
+      existente = buscarDuplicadoActivo(propias, { titulo, ubicacion });
     } catch {
-      duplicado = null;
+      existente = null;
     }
-    if (duplicado) {
-      setDuplicadoCodigo(duplicado.codigo || String(duplicado.id));
+    if (existente) {
+      setDuplicado({ codigo: existente.codigo || '', id: existente.id ?? null });
       setLoading(false);
       return;
     }
@@ -134,9 +134,14 @@ export default function NuevaSolicitud() {
       }
       setFailedFiles(failed);
     } catch (err) {
-      const original = err?.status === 409 ? err.body?.solicitudOriginalCodigo : null;
-      if (original) {
-        setDuplicadoCodigo(String(original));
+      // 409 SolicitudDuplicadaErrorResponse: { codigo: 'SOLICITUD_DUPLICADA',
+      // solicitudExistenteId, solicitudExistenteCodigo }
+      const body = err?.body;
+      if (err?.status === 409 && body?.codigo === 'SOLICITUD_DUPLICADA') {
+        setDuplicado({
+          codigo: body.solicitudExistenteCodigo ? String(body.solicitudExistenteCodigo) : '',
+          id:     body.solicitudExistenteId ?? null,
+        });
         return;
       }
       setApiError(err.message ?? 'No se pudo registrar la solicitud. Inténtalo de nuevo.');
@@ -160,10 +165,12 @@ export default function NuevaSolicitud() {
   const handleReset = () => {
     setCreatedCode(null); setSolicitudId(null); setTitulo(''); setUbicacion('');
     setDescripcion(''); setFiles([]); setTried(false); setFileError('');
-    setApiError(''); setFailedFiles([]); setDuplicadoCodigo(null);
+    setApiError(''); setFailedFiles([]); setDuplicado(null);
   };
 
-  if (duplicadoCodigo) {
+  if (duplicado) {
+    // El detalle (/solicitudes/:id) se carga por código; sin código no hay enlace fiable.
+    const { codigo } = duplicado;
     return (
       <div className="narrow-page">
         <PageHead title="Registrar solicitud" text="No se registró una nueva solicitud." />
@@ -171,15 +178,21 @@ export default function NuevaSolicitud() {
           <Icon name="alert" />
           <div>
             <strong>
-              Ya tienes una solicitud activa con el mismo título y ubicación:{' '}
-              <Link to={`/solicitudes/${duplicadoCodigo}`}>{duplicadoCodigo}</Link>
+              Ya tienes una solicitud activa con el mismo título y ubicación
+              {codigo ? <>: <Link to={`/solicitudes/${codigo}`}>{codigo}</Link></> : '.'}
             </strong>
-            <p>Puedes seguir su avance desde esa solicitud o volver al formulario para cambiar los datos.</p>
+            <p>
+              {codigo
+                ? 'Puedes seguir su avance desde esa solicitud o volver al formulario para cambiar los datos.'
+                : 'Puedes encontrarla en Mis solicitudes o volver al formulario para cambiar los datos.'}
+            </p>
           </div>
         </div>
         <div className="row">
-          <Button onClick={() => navigate(`/solicitudes/${duplicadoCodigo}`)}>Ver solicitud {duplicadoCodigo}</Button>
-          <Button variant="secondary" onClick={() => setDuplicadoCodigo(null)}>Volver al formulario</Button>
+          {codigo
+            ? <Button onClick={() => navigate(`/solicitudes/${codigo}`)}>Ver solicitud {codigo}</Button>
+            : <Button onClick={() => navigate('/solicitante/solicitudes')}>Ir a Mis solicitudes</Button>}
+          <Button variant="secondary" onClick={() => setDuplicado(null)}>Volver al formulario</Button>
         </div>
       </div>
     );

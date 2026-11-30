@@ -85,15 +85,44 @@ describe('NuevaSolicitud: aviso de duplicado', () => {
     expect(crearSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('si el backend responde 409 con solicitudOriginalCodigo, muestra el mismo aviso', async () => {
+  it('si el backend responde 409 SOLICITUD_DUPLICADA, muestra el aviso y enlaza por código', async () => {
     await preparar({
       propias: [],
       crearImpl: async () => {
-        throw Object.assign(new Error('Duplicada'), { status: 409, body: { solicitudOriginalCodigo: 'SOL-2026-000003' } });
+        throw Object.assign(new Error('Duplicada'), {
+          status: 409,
+          body: { codigo: 'SOLICITUD_DUPLICADA', solicitudExistenteId: 3, solicitudExistenteCodigo: 'SOL-2026-000003' },
+        });
       },
     });
     expect(await screen.findByText(/Ya tienes una solicitud activa con el mismo título y ubicación/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'SOL-2026-000003' })).toHaveAttribute('href', '/solicitudes/SOL-2026-000003');
+  });
+
+  it('un 409 SOLICITUD_DUPLICADA sin código no ofrece un enlace roto', async () => {
+    await preparar({
+      propias: [],
+      crearImpl: async () => {
+        throw Object.assign(new Error('Duplicada'), {
+          status: 409,
+          body: { codigo: 'SOLICITUD_DUPLICADA', solicitudExistenteId: 3 },
+        });
+      },
+    });
+    expect(await screen.findByText(/Ya tienes una solicitud activa con el mismo título y ubicación/)).toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ir a Mis solicitudes' })).toBeInTheDocument();
+  });
+
+  it('otro 409 (sin codigo SOLICITUD_DUPLICADA) se muestra como error normal', async () => {
+    await preparar({
+      propias: [],
+      crearImpl: async () => {
+        throw Object.assign(new Error('Conflicto en los datos'), { status: 409, body: { message: 'Conflicto en los datos' } });
+      },
+    });
+    expect(await screen.findByText('Conflicto en los datos')).toBeInTheDocument();
+    expect(screen.queryByText(/Ya tienes una solicitud activa/)).not.toBeInTheDocument();
   });
 
   it('si falla la consulta previa, permite el envío', async () => {
