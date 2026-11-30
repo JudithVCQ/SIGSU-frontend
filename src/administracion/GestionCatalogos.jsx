@@ -345,7 +345,7 @@ export default function GestionCatalogos() {
 
         {/* Tabla en escritorio (> 720px) */}
         {!loading && !errLoad && itemsFiltrados.length > 0 && (
-          <div className="desktop-table">
+          <div className="desktop-table" role="region" tabIndex={0} aria-label="Tabla del catálogo">
             <table>
               <thead>
                 <tr>
@@ -358,7 +358,7 @@ export default function GestionCatalogos() {
                     </>
                   ) : (
                     <>
-                      <th style={{ width: '10%' }}>ID</th>
+                      <th className="col-secundaria" style={{ width: '10%' }}>ID</th>
                       <th style={{ width: '22%' }}>Código</th>
                       <th>Nombre</th>
                       {activeTab === TABS.PRIORIDADES && <th style={{ width: '14%' }}>Nivel</th>}
@@ -393,7 +393,7 @@ export default function GestionCatalogos() {
                     })
                   : itemsPagina.map((item) => (
                       <tr key={item.id}>
-                        <td style={{ color: 'var(--muted)' }}>#{item.id}</td>
+                        <td className="col-secundaria" style={{ color: 'var(--muted)' }}>#{item.id}</td>
                         <td>
                           <code style={{ fontSize: '13px', fontWeight: 600, color: 'var(--verde)' }}>
                             {item.codigo}

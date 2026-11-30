@@ -1,4 +1,5 @@
 import './tabla.css';
+import { tarjetaClicable } from './tarjetaClicable';
 import Badge from './Badge';
 import Button from './Button';
 import Icon from './Icon';
@@ -55,15 +56,15 @@ export default function RequestTable({
 
   return (
     <>
-      <div className="desktop-table">
+      <div className="desktop-table" role="region" tabIndex={0} aria-label="Tabla de solicitudes">
         <table>
           <thead>
             <tr>
               <th>Solicitud</th>
-              <th>Categoría</th>
+              <th className="col-secundaria">Categoría</th>
               <th>Estado</th>
               <th>Prioridad</th>
-              {!compact && <th>Responsable</th>}
+              {!compact && <th className="col-secundaria">Responsable</th>}
               <th>
                 <span className="sr-only">Acción</span>
               </th>
@@ -97,7 +98,7 @@ export default function RequestTable({
                       <span>{title}</span>
                     </button>
                   </td>
-                  <td>{category}</td>
+                  <td className="col-secundaria">{category}</td>
                   <td>
                     <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                       <Badge texto={status} />
@@ -106,7 +107,7 @@ export default function RequestTable({
                   </td>
                   <td>{prioridadUi(priority)}</td>
                   {!compact && (
-                    <td>
+                    <td className="col-secundaria">
                       <span className="owner">
                         {owner !== 'Sin asignar' && <i>{getInitials(owner)}</i>}
                         {owner}
@@ -131,7 +132,11 @@ export default function RequestTable({
           const date = r.fecha || r.date;
 
           return (
-            <article className="request-card" key={code}>
+            <article
+              className="request-card request-card-clicable"
+              key={code}
+              {...tarjetaClicable(() => onOpen && onOpen(code))}
+            >
               <div className="request-card-head">
                 <div>
                   <strong>{code}</strong>

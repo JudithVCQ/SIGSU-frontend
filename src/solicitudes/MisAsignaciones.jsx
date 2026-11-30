@@ -9,6 +9,7 @@ import Button from '../components/Button';
 import KpiCard from '../components/KpiCard';
 import FormSelect from '../components/FormSelect';
 import Badge from '../components/Badge';
+import { tarjetaClicable } from '../components/tarjetaClicable';
 import PlazoSolicitud from '../components/PlazoSolicitud';
 import Icon from '../components/Icon';
 import Pagination, { usePaginacion } from '../components/Pagination';
@@ -154,12 +155,12 @@ export default function MisAsignaciones() {
           />
         ) : (
           <>
-            <div className="desktop-table">
+            <div className="desktop-table" role="region" tabIndex={0} aria-label="Tabla de mis asignaciones">
               <table className="req-table">
                 <thead>
                   <tr>
-                    <th>Solicitud</th><th>Categoría</th><th>Estado</th>
-                    <th>Prioridad</th><th>Fecha</th><th>Fecha límite</th>
+                    <th>Solicitud</th><th className="col-secundaria">Categoría</th><th>Estado</th>
+                    <th>Prioridad</th><th className="col-secundaria">Fecha</th><th>Fecha límite</th>
                     <th style={{ textAlign: 'right' }}>Acción</th>
                   </tr>
                 </thead>
@@ -171,10 +172,10 @@ export default function MisAsignaciones() {
                           <strong>{r.codigo}</strong><span>{r.titulo}</span>
                         </button>
                       </td>
-                      <td>{r.categoria || '—'}</td>
+                      <td className="col-secundaria">{r.categoria || '—'}</td>
                       <td><Badge texto={r.estado} /></td>
                       <td><Badge texto={r.prioridad || '—'} /></td>
-                      <td>{r.fecha}</td>
+                      <td className="col-secundaria">{r.fecha}</td>
                       <td><PlazoSolicitud solicitud={r} variant="inline" fallback="—" /></td>
                       <td className="act">
                         <Button
@@ -193,7 +194,11 @@ export default function MisAsignaciones() {
 
             <div className="mobile-cards">
               {paged.map((r) => (
-                <article className="request-card" key={r.codigo || r.id}>
+                <article
+                  className="request-card request-card-clicable"
+                  key={r.codigo || r.id}
+                  {...tarjetaClicable(() => navigate(`/tecnico/atencion/${r.codigo}`))}
+                >
                   <div className="request-card-head">
                     <div><strong>{r.codigo}</strong><span>{r.fecha}</span></div>
                     <Badge texto={r.estado} />

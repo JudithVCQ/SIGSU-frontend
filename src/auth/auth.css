@@ -2,6 +2,7 @@
 
 .auth {
   min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
   grid-template-columns: minmax(380px, 1fr) minmax(420px, 1fr);
 }
@@ -13,6 +14,7 @@
   isolation: isolate;
   color: var(--sidebar-texto);
   min-height: 100vh;
+  min-height: 100dvh;
   /* Margen izquierdo moderado; a la derecha queda la zona de la decoración */
   padding: clamp(24px, 4vw, 48px) clamp(32px, 6vw, 96px) clamp(24px, 4vw, 48px) clamp(32px, 5vw, 72px);
   display: flex;
@@ -358,69 +360,129 @@
   }
 }
 
-/* ── Responsivo: columnas apiladas, sin tarjeta de ejemplo ── */
+/* ── Responsivo (< 1024px): cabecera compacta, formulario primero, pasos debajo ──
+   El aside, el contenido y el pitch pasan a display: contents para que el logo (cabecera),
+   el formulario y los pasos sean hijos directos de .auth y se reordenen sin duplicar el DOM.
+   Tarjeta + pasos forman un bloque centrado en vertical (márgenes automáticos), sin huecos. */
 @media (max-width: 1023px) {
-  .auth-decoracion {
-    display: none;
-  }
-}
-
-@media (max-width: 900px) {
   .auth {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto 1fr;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    min-height: 100dvh;
+    background: var(--fondo-auth);
   }
 
-  .auth-aside {
-    padding: 28px 24px;
+  .auth-aside,
+  .auth-contenido,
+  .auth-pitch {
+    display: contents;
   }
 
-  .auth-contenido {
-    gap: 24px;
-    max-width: none;
-  }
-
-  /* Sin espacio a los lados: la decoración se oculta */
-  .auth-decoracion {
-    display: none;
-  }
-
-  .auth-aside {
-    min-height: 0;
-  }
-
-  .auth-aside .auth-titulo {
-    margin-bottom: 12px;
-  }
-
-  .auth-subtitulo {
-    margin-bottom: 20px;
-  }
-
+  .auth-decoracion,
+  .auth-aside .auth-titulo,
+  .auth-subtitulo,
   .auth-ejemplo {
     display: none;
   }
 
-  .auth-main {
-    padding: 32px 24px 48px;
-    align-items: start;
+  /* Cabecera compacta: logo + SIGSU + subtítulo, máx. ~120px */
+  .auth-contenido > .logo {
+    order: 0;
+    flex: 0 0 auto;
+    box-sizing: border-box;
+    max-height: 120px;
+    padding: 16px 24px;
+    background: var(--sidebar-fondo);
   }
-}
 
-@media (max-width: 600px) {
+  .auth-contenido > .logo b {
+    color: var(--superficie);
+  }
+
+  /* Formulario justo bajo la cabecera, centrado en horizontal; sin flex-grow */
   .auth-main {
-    padding: 24px 16px 40px;
+    order: 1;
+    flex: 0 0 auto;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    margin-top: auto;
+    padding: 24px 16px 0;
+    background: transparent;
   }
 
   .auth-card {
-    padding: 28px 20px;
+    width: min(480px, 100%);
+    padding: 28px 24px;
   }
 
-  .auth-card h1 {
-    font-size: 26px;
+  /* Pasos justo debajo de la tarjeta: mismo fondo de la página y mismo ancho que la tarjeta */
+  .auth-pasos {
+    order: 2;
+    flex: 0 0 auto;
+    box-sizing: border-box;
+    width: min(480px, calc(100% - 32px));
+    margin: 0 auto auto;
+    padding: 20px 4px 32px;
+    gap: 12px;
+    background: transparent;
+  }
+
+  .auth-pasos li {
+    gap: 10px;
+  }
+
+  .auth-paso-num {
+    width: 24px;
+    height: 24px;
+    font-size: 12px;
+    color: var(--primario);
+    border-color: var(--primario);
+  }
+
+  .auth-pasos strong {
+    font-size: 13px;
+    color: var(--texto);
+  }
+
+  .auth-pasos li span:not(.auth-paso-num) {
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--texto-secundario);
+  }
+}
+
+@media (max-width: 639px) {
+  .auth-contenido > .logo {
+    padding: 14px 16px;
+  }
+
+  .auth-main {
+    padding: 16px 16px 0;
+  }
+
+  .auth-card {
+    padding: 24px 20px;
   }
 
   .auth-card .two-col {
     grid-template-columns: 1fr;
+  }
+
+  .auth-form .field input,
+  .auth-form .field select {
+    font-size: 16px;
+  }
+
+  /* Los pasos se ocultan en móvil */
+  .auth-pasos {
+    display: none;
+  }
+
+  /* Sin pasos, el formulario queda arriba con espacio al final solo si sobra alto */
+  .auth-main {
+    margin-bottom: auto;
+    padding-bottom: 24px;
   }
 }

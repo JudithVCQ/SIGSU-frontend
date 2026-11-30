@@ -127,6 +127,7 @@
 
 .pagina-error-completa {
   min-height: 100vh;
+  min-height: 100dvh;
   align-content: center;
   background: var(--fondo);
 }
@@ -175,6 +176,24 @@
   color: var(--texto);
   font-size: 14px;
   box-shadow: 0 6px 24px var(--overlay);
+}
+
+/* En pantallas pequeñas el aviso va abajo y a todo el ancho para no tapar el logo */
+@media (max-width: 639px) {
+  .aviso-servidor {
+    top: auto;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    left: 12px;
+    right: 12px;
+    transform: none;
+    max-width: none;
+    box-sizing: border-box;
+  }
+
+  /* Por encima del BottomNav cuando está presente */
+  body:has(.bottom-nav) .aviso-servidor {
+    bottom: calc(76px + env(safe-area-inset-bottom));
+  }
 }
 
 /* ───────── Paginación ───────── */
@@ -236,4 +255,33 @@
 .paginacion-flecha-izq {
   display: inline-grid;
   transform: scaleX(-1);
+}
+
+/* ───────── Responsive: paginación ───────── */
+.paginacion-contador {
+  white-space: nowrap;
+}
+
+@media (max-width: 1023px) {
+  .paginacion-btn {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (max-width: 639px) {
+  .tabla-encabezado {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding: 0 14px 10px;
+  }
+
+  .tabla-encabezado .results-label {
+    padding: 4px 0 8px;
+  }
+
+  .paginacion {
+    justify-content: space-between;
+  }
 }

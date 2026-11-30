@@ -13,6 +13,7 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
+  min-height: 100dvh;
   font-family: var(--fuente);
   color: var(--carbon);
   background: var(--fondo);
@@ -38,7 +39,8 @@ h1, h2, h3, p {
 }
 
 h1 {
-  font-size: 28px;
+  font-size: 28px; /* respaldo */
+  font-size: clamp(22px, 2vw + 14px, 28px);
   line-height: 1.2;
   letter-spacing: -0.03em;
   margin-bottom: 10px;
@@ -132,6 +134,7 @@ h3 {
   /* Ancho actual del sidebar: cambia al contraerlo y ajusta el contenido */
   --sidebar-ancho: var(--sidebar);
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
 }
 
@@ -439,6 +442,13 @@ h3 {
   z-index: 60;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .sidebar.drawer,
+  .sidebar.drawer.abierto {
+    transition: none !important;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .sidebar,
   .main-shell {
@@ -500,6 +510,25 @@ h3 {
   color: var(--sidebar-texto);
 }
 
+/* Tablet: sidebar expandido se superpone al contenido (sin empujarlo) */
+.sidebar.superpuesto {
+  width: var(--sidebar);
+  z-index: 70;
+  box-shadow: 0 0 32px var(--overlay);
+}
+
+.sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  background: var(--overlay);
+}
+
+/* Botón hamburguesa: solo visible en móvil (ver bloque < 640px) */
+.menu-hamburguesa {
+  display: none;
+}
+
 .main-shell {
   margin-left: var(--sidebar-ancho);
   flex: 1;
@@ -512,7 +541,7 @@ h3 {
   height: var(--topbar);
   background: color-mix(in srgb, var(--superficie) 92%, transparent);
   border-bottom: 1px solid var(--borde);
-  padding: 0 38px;
+  padding: 0 clamp(16px, 4vw, 32px);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -569,7 +598,8 @@ h3 {
 }
 
 .content {
-  padding: 42px 48px 72px;
+  padding: clamp(16px, 4vw, 32px);
+  padding-bottom: clamp(32px, 5vw, 56px);
   max-width: 1500px;
   margin: 0 auto;
   width: 100%;
@@ -1082,7 +1112,7 @@ h3 {
 /* ───────── Tarjetas KPI ───────── */
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 18px;
 }
 
@@ -1265,7 +1295,7 @@ td:first-child {
 
 .filters {
   display: grid;
-  grid-template-columns: 1.5fr repeat(3, 0.7fr);
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 10px;
   padding: 20px;
   align-items: end;
@@ -1273,14 +1303,6 @@ td:first-child {
 
 .filters .field-label {
   display: none;
-}
-
-.filters-3 {
-  grid-template-columns: 1.6fr 0.7fr 0.7fr;
-}
-
-.filters-supervisor {
-  grid-template-columns: 1.4fr repeat(3, 0.7fr) auto;
 }
 
 .filter-vencidas {
@@ -1428,6 +1450,25 @@ td:first-child {
   display: none;
 }
 
+/* Tablet: tabla con scroll horizontal dentro de su contenedor y columnas secundarias ocultas */
+.desktop-table {
+  overflow-x: auto;
+}
+
+.request-card-clicable {
+  cursor: pointer;
+}
+
+.request-card-clicable:hover {
+  border-color: var(--borde-fuerte);
+}
+
+@media (max-width: 1023px) {
+  .col-secundaria {
+    display: none;
+  }
+}
+
 .request-card {
   border: 1px solid var(--borde);
   background: var(--superficie);
@@ -1441,8 +1482,8 @@ td:first-child {
   align-items: flex-start;
 }
 
-.request-card-head strong,
-.request-card-head span {
+.request-card-head > div:first-child strong,
+.request-card-head > div:first-child span {
   display: block;
   font-size: 13px;
 }
@@ -1453,7 +1494,7 @@ td:first-child {
   color: var(--texto-secundario);
 }
 
-.request-card-head span {
+.request-card-head > div:first-child span {
   color: var(--muted);
   font-size: 13px;
   margin-top: 4px;
@@ -1483,9 +1524,27 @@ td:first-child {
 }
 
 /* ───────── Responsive: menú inferior y tablas bajo 720px ───────── */
-@media (max-width: 720px) {
-  .sidebar {
-    display: none;
+@media (max-width: 639px) {
+  /* Drawer lateral: oculto (y fuera del orden de tabulación) hasta abrir con la hamburguesa */
+  .sidebar.drawer {
+    width: min(86vw, 320px);
+    height: 100vh;
+    height: 100dvh;
+    z-index: 70;
+    overflow-y: auto;
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform 0.2s ease, visibility 0s linear 0.2s;
+  }
+
+  .sidebar.drawer.abierto {
+    transform: none;
+    visibility: visible;
+    transition: transform 0.2s ease;
+  }
+
+  .sidebar.drawer .sidebar-top {
+    padding-bottom: 12px;
   }
 
   .main-shell {
@@ -1495,6 +1554,20 @@ td:first-child {
   .topbar {
     height: 60px;
     padding: 0 16px;
+    justify-content: flex-start;
+    gap: 8px;
+  }
+
+  .menu-hamburguesa {
+    display: grid;
+    flex: 0 0 auto;
+    width: 44px;
+    height: 44px;
+    margin-left: -10px;
+  }
+
+  .topbar .migas {
+    flex: 1;
   }
 
   /* En móvil solo se ven los dos últimos niveles de la ruta */
@@ -1503,25 +1576,27 @@ td:first-child {
     display: none;
   }
 
+  /* El BottomNav (fijo abajo) nunca debe tapar el final del contenido */
   .content {
-    padding: 24px 16px 84px;
+    padding-bottom: calc(96px + env(safe-area-inset-bottom));
   }
 
+  /* Encabezado de página: título arriba, botón debajo y a todo el ancho */
   .page-head {
-    align-items: flex-start;
+    align-items: stretch;
     flex-direction: column;
+    gap: 16px;
     margin-bottom: 24px;
+  }
+
+  .page-head > div {
+    min-width: 0;
   }
 
   .page-head .btn {
     width: 100%;
   }
 
-  h1 {
-    font-size: 24px;
-  }
-
-  .kpi-grid,
   .two-col {
     grid-template-columns: 1fr;
   }
@@ -1539,11 +1614,6 @@ td:first-child {
   .filters {
     grid-template-columns: 1fr;
     padding: 14px;
-  }
-
-  .filters-3,
-  .filters-supervisor {
-    grid-template-columns: 1fr;
   }
 
   .search-field {
@@ -1565,8 +1635,33 @@ td:first-child {
     flex: 1;
   }
 
+  /* Modales de confirmación: hoja inferior a todo el ancho */
+  .modal-layer {
+    align-items: end;
+    padding: 0;
+  }
+
   .modal {
-    padding: 24px 18px;
+    width: 100%;
+    max-height: 90vh;
+    max-height: 90dvh;
+    overflow-y: auto;
+    padding: 24px 18px calc(20px + env(safe-area-inset-bottom));
+    border-radius: var(--radius) var(--radius) 0 0;
+  }
+
+  /* Los botones largos se parten en lugar de desbordar la pantalla */
+  .btn {
+    white-space: normal;
+    text-align: center;
+  }
+
+  /* Evita el zoom automático de iOS al enfocar un campo */
+  .field input,
+  .field textarea,
+  .field select,
+  .search-field input {
+    font-size: 16px;
   }
 
   .modal-actions {
@@ -1654,4 +1749,29 @@ td:first-child {
 
 .vista-chip-quitar:hover {
   background: var(--primario-anillo);
+}
+
+/* ───────── Controles táctiles (< 1024px): altura mínima de 44px ───────── */
+@media (max-width: 1023px) {
+  .field input,
+  .field select,
+  .search-field,
+  .filter-vencidas {
+    min-height: 44px;
+    height: 44px;
+  }
+
+  .btn,
+  .btn-sm,
+  .req-table .btn {
+    min-height: 44px;
+    height: auto;
+  }
+
+  .icon-button,
+  .menu-acciones-btn,
+  .row-action {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }

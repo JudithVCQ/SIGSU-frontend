@@ -320,14 +320,14 @@ export default function GestionUsuarios() {
 
         {/* Tabla en escritorio (> 720px) */}
         {!loading && !errLoad && usuariosFiltrados.length > 0 && (
-          <div className="desktop-table">
+          <div className="desktop-table" role="region" tabIndex={0} aria-label="Tabla de usuarios">
             <table>
               <thead>
                 <tr>
                   <th>Usuario</th>
-                  <th>Correo</th>
+                  <th className="col-secundaria">Correo</th>
                   <th>Rol</th>
-                  <th>Área responsable</th>
+                  <th className="col-secundaria">Área responsable</th>
                   <th>Estado</th>
                   <th style={{ textAlign: 'right' }}>Acciones</th>
                 </tr>
@@ -352,13 +352,13 @@ export default function GestionUsuarios() {
                           </div>
                         </div>
                       </td>
-                      <td style={{ color: 'var(--carbon)' }}>{u.correo}</td>
+                      <td className="col-secundaria" style={{ color: 'var(--carbon)' }}>{u.correo}</td>
                       <td>
                         <span className={`role-tag role-tag-${roleSlug}`}>
                           {ROLE_LABEL[u.rol] || u.rol}
                         </span>
                       </td>
-                      <td style={{ color: u.areaId ? 'var(--carbon)' : 'var(--muted)' }}>
+                      <td className="col-secundaria" style={{ color: u.areaId ? 'var(--carbon)' : 'var(--muted)' }}>
                         {getAreaNombre(u.areaId)}
                       </td>
                       <td>

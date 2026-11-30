@@ -8,6 +8,7 @@ import PageHead from '../components/PageHead';
 import Button from '../components/Button';
 import FormSelect from '../components/FormSelect';
 import Badge from '../components/Badge';
+import { tarjetaClicable } from '../components/tarjetaClicable';
 import Icon from '../components/Icon';
 import Pagination, { usePaginacion } from '../components/Pagination';
 import { SkeletonFilas } from '../components/Skeleton';
@@ -174,15 +175,15 @@ export default function MisSolicitudes() {
           />
         ) : (
           <>
-            <div className="desktop-table">
+            <div className="desktop-table" role="region" tabIndex={0} aria-label="Tabla de mis solicitudes">
               <table className="req-table">
                 <thead>
                   <tr>
                     <th>Código</th>
-                    <th>Categoría</th>
+                    <th className="col-secundaria">Categoría</th>
                     <th>Estado</th>
                     <th>Prioridad</th>
-                    <th>Fecha</th>
+                    <th className="col-secundaria">Fecha</th>
                     <th><span className="sr-only">Acción</span></th>
                   </tr>
                 </thead>
@@ -195,10 +196,10 @@ export default function MisSolicitudes() {
                           <span>{r.titulo}</span>
                         </div>
                       </td>
-                      <td>{r.categoria || '—'}</td>
+                      <td className="col-secundaria">{r.categoria || '—'}</td>
                       <td><Badge texto={r.estado} /></td>
                       <td><Badge texto={r.prioridad || '—'} /></td>
-                      <td>{r.fecha}</td>
+                      <td className="col-secundaria">{r.fecha}</td>
                       <td className="act">
                         <Button variant="secondary" size="sm" onClick={() => navigate(`/solicitudes/${r.codigo}`)}>
                           Ver<span className="sr-only"> {r.codigo}</span>
@@ -212,7 +213,11 @@ export default function MisSolicitudes() {
 
             <div className="mobile-cards">
               {paged.map((r) => (
-                <article className="request-card" key={r.codigo || r.id}>
+                <article
+                  className="request-card request-card-clicable"
+                  key={r.codigo || r.id}
+                  {...tarjetaClicable(() => navigate(`/solicitudes/${r.codigo}`))}
+                >
                   <div className="request-card-head">
                     <div>
                       <strong>{r.codigo}</strong>

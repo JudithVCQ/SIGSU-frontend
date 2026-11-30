@@ -1,6 +1,6 @@
 /**
  * AuthShell.jsx — Estructura de las pantallas de acceso: dos columnas.
- * Izquierda: presentación del sistema (en móvil se apila y se oculta la tarjeta de ejemplo).
+ * Izquierda: presentación del sistema (en < 1024px queda como cabecera compacta y los pasos pasan debajo del formulario).
  * Derecha: formulario en una tarjeta blanca.
  */
 import Logo from '../components/Logo';

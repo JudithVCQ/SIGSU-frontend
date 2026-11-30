@@ -2,7 +2,7 @@
 
 .filters-admin {
   display: grid;
-  grid-template-columns: 1.6fr 1fr 1.2fr 0.9fr;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 12px;
   padding: 18px 20px;
   align-items: center;
@@ -283,7 +283,7 @@
   margin-left: 6px;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 639px) {
   .filters-admin {
     grid-template-columns: 1fr;
     padding: 14px;
@@ -426,3 +426,38 @@
 }
 
 
+
+/* ───────── Responsive: modales de formulario como hoja inferior (< 640px) ───────── */
+@media (max-width: 639px) {
+  .modal-form-layer {
+    align-items: flex-end;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .modal-form {
+    width: 100%;
+    max-height: 90vh;
+    max-height: 90dvh;
+    border-radius: var(--radius) var(--radius) 0 0;
+  }
+
+  .modal-form-body {
+    padding: 18px;
+  }
+
+  .modal-form-footer {
+    padding: 14px 18px calc(14px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-width: 1023px) {
+  .catalog-tab,
+  .modal-form-close {
+    min-height: 44px;
+  }
+
+  .modal-form-close {
+    min-width: 44px;
+  }
+}

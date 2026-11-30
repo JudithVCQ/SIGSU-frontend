@@ -14,6 +14,7 @@ import { mensajeBackend } from './mensajeBackend';
 import PageHead from '../components/PageHead';
 import Button from '../components/Button';
 import Badge from '../components/Badge';
+import { tarjetaClicable } from '../components/tarjetaClicable';
 import Icon from '../components/Icon';
 import Pagination, { usePaginacion } from '../components/Pagination';
 import { SkeletonFilas, SkeletonDetalle } from '../components/Skeleton';
@@ -262,13 +263,13 @@ export default function AsignarTecnico() {
               </div>
               <Pagination pagina={pagina} total={sinAsignarList.length} onChange={setPagina} posicion="arriba" />
             </div>
-            <div className="desktop-table">
+            <div className="desktop-table" role="region" tabIndex={0} aria-label="Tabla de solicitudes por asignar">
               <table className="req-table">
                 <thead>
                   <tr>
                     <th>Solicitud</th>
-                    <th>Categoría</th>
-                    <th>Área</th>
+                    <th className="col-secundaria">Categoría</th>
+                    <th className="col-secundaria">Área</th>
                     <th>Prioridad</th>
                     <th>Estado</th>
                     <th style={{ textAlign: 'right' }}>Acción</th>
@@ -285,8 +286,8 @@ export default function AsignarTecnico() {
                             <span>{r.titulo}</span>
                           </div>
                         </td>
-                        <td>{r.categoria || <small className="muted-note">Sin categoría</small>}</td>
-                        <td>{r.area || <small className="muted-note">Sin área</small>}</td>
+                        <td className="col-secundaria">{r.categoria || <small className="muted-note">Sin categoría</small>}</td>
+                        <td className="col-secundaria">{r.area || <small className="muted-note">Sin área</small>}</td>
                         <td>{r.prioridad ? <Badge texto={r.prioridad} /> : '—'}</td>
                         <td><Badge texto={r.estado} /></td>
                         <td className="act">
@@ -313,6 +314,33 @@ export default function AsignarTecnico() {
                   })}
                 </tbody>
               </table>
+            </div>
+
+            <div className="mobile-cards">
+              {sinAsignarPagina.map((r) => {
+                const faltaClasificar = !r.areaId || !r.categoriaId;
+                const destino = `/supervisor/solicitudes/${r.codigo || r.id}/${faltaClasificar ? 'clasificar' : 'asignar'}`;
+                return (
+                  <article
+                    className="request-card request-card-clicable"
+                    key={r.codigo || r.id}
+                    {...tarjetaClicable(() => navigate(destino))}
+                  >
+                    <div className="request-card-head">
+                      <div><strong>{r.codigo}</strong></div>
+                      <Badge texto={r.estado} />
+                    </div>
+                    <h3>{r.titulo}</h3>
+                    <div className="request-meta">
+                      <div><small>Categoría</small><span>{r.categoria || 'Sin categoría'}</span></div>
+                      <div><small>Prioridad</small>{r.prioridad ? <Badge texto={r.prioridad} /> : <span>—</span>}</div>
+                    </div>
+                    <Button variant={faltaClasificar ? 'secondary' : 'primary'} full onClick={() => navigate(destino)}>
+                      {faltaClasificar ? 'Clasificar primero' : 'Asignar técnico'}
+                    </Button>
+                  </article>
+                );
+              })}
             </div>
             <Pagination pagina={pagina} total={sinAsignarList.length} onChange={setPagina} posicion="abajo" />
             </>
