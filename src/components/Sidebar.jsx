@@ -1,5 +1,8 @@
 /**
- * Sidebar.jsx — Navegación lateral (escritorio). En móvil se oculta y se usa BottomNav.
+ * Sidebar.jsx — Navegación lateral.
+ * - modo 'escritorio': fijo, expandible/contraíble.
+ * - modo 'tablet': contraído; al expandirlo se superpone al contenido.
+ * - modo 'drawer' (móvil): panel lateral que se abre con la hamburguesa de la barra superior.
  *
  * - Arriba: logo + "SIGSU" y un botón (solo ícono) para contraer/expandir.
  * - Secciones "General" (opciones del rol) y "Vistas rápidas" (listas filtradas por ?vista=).
@@ -8,7 +11,7 @@
  * - Abajo: el usuario (nombre corto, rol) con cerrar sesión.
  * - Contraído: solo íconos; el nombre aparece como tooltip al pasar el mouse o con el foco.
  */
-import { useEffect, useState } from 'react';
+import { forwardRef, useEffect, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ROLE_LABEL, ROLES } from '../config/constants';
 import { nombreCorto, iniciales } from '../config/usuario';
@@ -37,7 +40,12 @@ function ItemNav({ to, icon, label, activo, contraido, contador }) {
   );
 }
 
-export default function Sidebar({ user, items = [], logout, contraido = false, onAlternar }) {
+const Sidebar = forwardRef(function Sidebar(
+  { user, items = [], logout, contraido = false, onAlternar, modo = 'escritorio', abierto = false, onCerrar },
+  ref,
+) {
+  const esDrawer = modo === 'drawer';
+  const superpuesto = modo === 'tablet' && abierto;
   const { pathname } = useLocation();
   const [searchParams] = useSearchParams();
   const vistaActual = searchParams.get('vista');
@@ -63,20 +71,36 @@ export default function Sidebar({ user, items = [], logout, contraido = false, o
     pathname === to && !(configVistas && to === configVistas.ruta && vistaActual);
 
   return (
-    <aside className={`sidebar${contraido ? ' contraido' : ''}`}>
+    <aside
+      ref={ref}
+      tabIndex={-1}
+      className={`sidebar${contraido ? ' contraido' : ''}${superpuesto ? ' superpuesto' : ''}${esDrawer ? ' drawer' : ''}${esDrawer && abierto ? ' abierto' : ''}`}
+      {...(esDrawer ? { 'aria-label': 'Menú', ...(abierto ? { role: 'dialog', 'aria-modal': 'true' } : {}) } : {})}
+    >
       <div className="sidebar-top">
         <Logo compact={contraido} subtitulo={false} />
-        <button
-          type="button"
-          className="icon-button dark sidebar-toggle"
-          aria-label={contraido ? 'Expandir menú lateral' : 'Contraer menú lateral'}
-          aria-expanded={!contraido}
-          aria-controls="sidebar-navegacion"
-          data-tooltip={contraido ? 'Expandir menú' : undefined}
-          onClick={onAlternar}
-        >
-          <Icon name={contraido ? 'chevron' : 'arrow'} size={18} />
-        </button>
+        {esDrawer ? (
+          <button
+            type="button"
+            className="icon-button dark sidebar-toggle"
+            aria-label="Cerrar menú"
+            onClick={onCerrar}
+          >
+            <Icon name="close" size={20} />
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="icon-button dark sidebar-toggle"
+            aria-label={contraido ? 'Expandir menú lateral' : 'Contraer menú lateral'}
+            aria-expanded={!contraido}
+            aria-controls="sidebar-navegacion"
+            data-tooltip={contraido ? 'Expandir menú' : undefined}
+            onClick={onAlternar}
+          >
+            <Icon name={contraido ? 'chevron' : 'arrow'} size={18} />
+          </button>
+        )}
       </div>
 
       {principal && (
@@ -149,4 +173,6 @@ export default function Sidebar({ user, items = [], logout, contraido = false, o
       </div>
     </aside>
   );
-}
+});
+
+export default Sidebar;

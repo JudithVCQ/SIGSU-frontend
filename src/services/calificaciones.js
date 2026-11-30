@@ -57,6 +57,26 @@ export function esCalificable(solicitud) {
   return esFinalizada(solicitud);
 }
 
+export const MENSAJE_PLAZO_CALIFICAR_TERMINADO = 'El plazo para calificar terminó';
+
+/**
+ * true si todavía se puede registrar la calificación (RN-017):
+ *  - RESUELTA sin cerrar: sí.
+ *  - CERRADA: hasta CALIFICACION.horasPlazoTrasCierre horas calendario después de `cerradaEn`.
+ *    Si `cerradaEn` no llega (campo opcional), no se bloquea: la regla real la aplica el backend.
+ *  - Otro estado: no.
+ */
+export function plazoCalificacionVigente(solicitud, ahora = new Date()) {
+  if (!esCalificable(solicitud)) return false;
+  const estado = solicitud.estadoApi ?? solicitud.estado;
+  if (estado !== 'CERRADA' && estado !== 'Cerrada') return true;
+  if (!solicitud.cerradaEn) return true;
+  const cierre = new Date(solicitud.cerradaEn);
+  if (isNaN(cierre.getTime())) return true;
+  const limite = cierre.getTime() + CALIFICACION.horasPlazoTrasCierre * 3600000;
+  return ahora.getTime() <= limite;
+}
+
 /**
  * Obtiene la calificación de una solicitud.
  * @returns {Promise<null | { puntaje: number, comentario: string, creadoEn: string }>}
@@ -95,6 +115,9 @@ export async function calificarSolicitud(solicitud, { puntaje, comentario } = {}
   if (!solicitud) throw new Error('No se encontró la solicitud.');
   if (!esCalificable(solicitud)) {
     throw new Error('Solo puedes calificar una solicitud resuelta o cerrada.');
+  }
+  if (!plazoCalificacionVigente(solicitud)) {
+    throw new Error(`${MENSAJE_PLAZO_CALIFICAR_TERMINADO}.`);
   }
   const error = validarCalificacion({ puntaje, comentario });
   if (error) throw new Error(error);

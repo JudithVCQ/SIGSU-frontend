@@ -62,11 +62,46 @@ export function mapUsuario(u) {
 // Solicitud
 // ---------------------------------------------------------------------------
 
+/** Código en mayúsculas, sin tildes ni espacios extremos (ej. "Media" → "MEDIA"). */
+function normalizarCodigo(texto) {
+  return String(texto ?? '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .trim()
+    .toUpperCase();
+}
+
+/**
+ * Código de catálogo de la prioridad de una solicitud: CatalogoResponse.codigo de
+ * /api/prioridades buscado por prioridadId; si no se encuentra, el nombre normalizado.
+ * @param {object} s  SolicitudResponse
+ * @param {object[]} [prioridades]  catálogo ya mapeado ({ id, codigo })
+ */
+export function codigoPrioridadDeSolicitud(s, prioridades = []) {
+  if (!s) return '';
+  const item = s.prioridadId != null
+    ? prioridades.find((p) => String(p.id) === String(s.prioridadId))
+    : null;
+  return normalizarCodigo(item?.codigo || s.prioridadNombre);
+}
+
+/** CalificacionItemResponse → { nota, comentario, creadoEn } o null. */
+export function mapCalificacionItem(c) {
+  if (!c || c.nota == null) return null;
+  return {
+    nota:       c.nota,
+    comentario: c.comentario ?? '',
+    creadoEn:   parseFechaBackend(c.creadoEn),
+  };
+}
+
 /**
  * Adapta SolicitudResponse del backend al objeto que usan los componentes.
  * Conserva estadoApi para decisiones de lógica; estadoUi para mostrarlo.
+ * @param {object} s  SolicitudResponse
+ * @param {{ prioridades?: object[] }} [catalogos]  catálogo de prioridades (para el código)
  */
-export function mapSolicitud(s) {
+export function mapSolicitud(s, { prioridades = [] } = {}) {
   if (!s) return null;
   const estadoApi = s.estado ?? '';
   const estadoUi  = ESTADO_API_TO_UI[estadoApi] ?? estadoApi;
@@ -87,6 +122,8 @@ export function mapSolicitud(s) {
     categoria:          s.categoriaNombre ?? '',
     prioridadId:        s.prioridadId ?? null,
     prioridad:          s.prioridadNombre ?? '',
+    // Código del catálogo /api/prioridades (por prioridadId) o nombre normalizado
+    prioridadCodigo:    codigoPrioridadDeSolicitud(s, prioridades),
     areaId:             s.areaId ?? null,
     area:               s.areaNombre ?? '',
     // Responsable
@@ -95,8 +132,19 @@ export function mapSolicitud(s) {
     // Solicitante
     solicitanteId:      s.solicitanteId ?? null,
     solicitante:        s.solicitanteNombre ?? '',
-    // Fechas ISO (conserva el formato del backend; formatea en el componente)
+    // Plazos calculados por el backend (UTC sin zona → ISO UTC)
+    limiteRevision:     parseFechaBackend(s.limiteRevision),
+    limiteResolucion:   parseFechaBackend(s.limiteResolucion),
+    // Solo respaldo: SolicitudResponse ya no lo incluye
     fechaLimite:        parseFechaBackend(s.fechaLimite),
+    // Cierre (ej. duplicada confirmada) y referencia a la principal
+    tipoCierre:               s.tipoCierre ?? '',
+    solicitudPrincipalId:     s.solicitudPrincipalId ?? null,
+    solicitudPrincipalCodigo: s.solicitudPrincipalCodigo ?? '',
+    // Calificación vigente y reapertura pendiente
+    calificacion:        mapCalificacionItem(s.calificacion),
+    reaperturaPendiente: s.reaperturaPendiente === true,
+    // Fechas ISO (conserva el formato del backend; formatea en el componente)
     creadoEn:           parseFechaBackend(s.creadoEn),
     actualizadoEn:      parseFechaBackend(s.actualizadoEn),
     resueltaEn:         parseFechaBackend(s.resueltaEn),
@@ -115,14 +163,23 @@ export function mapSolicitud(s) {
 // Seguimiento (comentario/nota de avance)
 // ---------------------------------------------------------------------------
 
+/**
+ * SeguimientoResponse: { id, tipo, contenido, autorId, autorNombre, creadoEn }.
+ * `creadoPorId` / `creadoPorNombre` (nombres antiguos) solo como respaldo.
+ */
 export function mapSeguimiento(s) {
   if (!s) return null;
+  const autorId     = s.autorId ?? s.creadoPorId ?? null;
+  const autorNombre = s.autorNombre ?? s.creadoPorNombre ?? '';
   return {
     id:           s.id,
     tipo:         s.tipo ?? 'COMENTARIO',
     texto:        s.contenido ?? '',
-    nombre:       s.creadoPorNombre ?? 'Usuario',
-    creadoPorId:  s.creadoPorId ?? null,
+    autorId,
+    autorNombre,
+    // Alias usados por los componentes
+    nombre:       autorNombre || 'Usuario',
+    creadoPorId:  autorId,
     rol:          '',           // el backend no devuelve el rol en SeguimientoResponse
     tiempo:       s.creadoEn ? formatFechaVisual(s.creadoEn, true) : 'Ahora',
     creadoEn:     parseFechaBackend(s.creadoEn),
@@ -141,11 +198,18 @@ export function formatTamano(bytes) {
   return `${(kb / 1024).toFixed(1)} MB`;
 }
 
+/**
+ * EvidenciaResponse: { id, solicitudId, seguimientoId, nombreArchivo, tipoMime, tamanoBytes,
+ * archivoUrl, autorId, autorNombre, creadoEn }.
+ * `cargadoPorId` / `cargadoPorNombre` (nombres antiguos) solo como respaldo.
+ */
 export function mapEvidencia(e) {
   if (!e) return null;
   const nombreArchivo = e.nombreArchivo ?? 'archivo';
   const archivoUrl    = e.archivoUrl ?? null;
   const tamanoBytes   = typeof e.tamanoBytes === 'number' ? e.tamanoBytes : null;
+  const autorId       = e.autorId ?? e.cargadoPorId ?? null;
+  const autorNombre   = e.autorNombre ?? e.cargadoPorNombre ?? '';
   return {
     id:            e.id,
     solicitudId:   e.solicitudId ?? null,
@@ -159,9 +223,11 @@ export function mapEvidencia(e) {
     url:           archivoUrl,
     tamano:        formatTamano(tamanoBytes),
     seguimientoId: e.seguimientoId ?? null,
-    cargadoPorId: e.cargadoPorId ?? null,
-    cargadoPor:   e.cargadoPorNombre ?? '',
-    creadoEn:     parseFechaBackend(e.creadoEn),
+    autorId,
+    autorNombre,
+    cargadoPorId:  autorId,
+    cargadoPor:    autorNombre,
+    creadoEn:      parseFechaBackend(e.creadoEn),
   };
 }
 
@@ -169,14 +235,24 @@ export function mapEvidencia(e) {
 // Historial de estados
 // ---------------------------------------------------------------------------
 
+/**
+ * HistorialEstadoResponse: { id, estadoOrigen, estadoDestino, actorId, actorNombre,
+ * cambiadoEn, observacion }.
+ * `cambiadoPorId` / `cambiadoPorNombre` (nombres antiguos) solo como respaldo.
+ */
 export function mapHistorialItem(h) {
   if (!h) return null;
+  const actorId     = h.actorId ?? h.cambiadoPorId ?? null;
+  const actorNombre = h.actorNombre ?? h.cambiadoPorNombre ?? '';
   return {
     id:             h.id,
     estadoOrigen:   ESTADO_API_TO_UI[h.estadoOrigen] ?? h.estadoOrigen ?? '',
     estadoDestino:  ESTADO_API_TO_UI[h.estadoDestino] ?? h.estadoDestino ?? '',
-    cambiadoPor:    h.cambiadoPorNombre ?? '',
-    cambiadoPorId:  h.cambiadoPorId ?? null,
+    actorId,
+    actorNombre,
+    // Alias usados por los componentes
+    cambiadoPor:    actorNombre,
+    cambiadoPorId:  actorId,
     observacion:    h.observacion ?? '',
     tiempo:         h.cambiadoEn ? formatFechaVisual(h.cambiadoEn, true) : '',
     cambiadoEn:     parseFechaBackend(h.cambiadoEn),
@@ -218,16 +294,26 @@ export function mapCatalogo(c) {
 // Asignación
 // ---------------------------------------------------------------------------
 
+/**
+ * AsignacionResponse: { id, solicitudId, solicitudCodigo, tecnicoId, tecnicoNombre,
+ * supervisorId, supervisorNombre, asignadaEn, finalizadaEn }.
+ * `asignadoPorId` / `asignadoPorNombre` (nombres antiguos) solo como respaldo.
+ */
 export function mapAsignacion(a) {
   if (!a) return null;
+  const supervisorId     = a.supervisorId ?? a.asignadoPorId ?? null;
+  const supervisorNombre = a.supervisorNombre ?? a.asignadoPorNombre ?? '';
   return {
     id:              a.id,
     solicitudId:     a.solicitudId,
     solicitudCodigo: a.solicitudCodigo ?? '',
     tecnicoId:       a.tecnicoId,
     tecnico:         a.tecnicoNombre ?? '',
-    asignadoPorId:   a.asignadoPorId ?? null,
-    asignadoPor:     a.asignadoPorNombre ?? '',
+    supervisorId,
+    supervisorNombre,
+    // Alias usados por los componentes
+    asignadoPorId:   supervisorId,
+    asignadoPor:     supervisorNombre,
     asignadaEn:      parseFechaBackend(a.asignadaEn),
     finalizadaEn:    parseFechaBackend(a.finalizadaEn),
   };

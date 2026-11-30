@@ -35,14 +35,18 @@ async function modoApi(rol = 'SUPERVISOR') {
   return { solicitudes, catalogos, usuarios, dashboard };
 }
 
-function renderEn(ruta, path, Componente) {
+async function renderEn(ruta, path, Componente) {
+  // Tras resetModules, el provider debe salir del mismo módulo que usa la vista
+  const { ToastProvider } = await import('../components/Toast');
   return render(
-    <MemoryRouter initialEntries={[ruta]}>
-      <Routes>
-        <Route path={path} element={<Componente />} />
-        <Route path="*" element={<div>otra ruta</div>} />
-      </Routes>
-    </MemoryRouter>,
+    <ToastProvider>
+      <MemoryRouter initialEntries={[ruta]}>
+        <Routes>
+          <Route path={path} element={<Componente />} />
+          <Route path="*" element={<div>otra ruta</div>} />
+        </Routes>
+      </MemoryRouter>
+    </ToastProvider>,
   );
 }
 
@@ -64,7 +68,7 @@ describe('ClasificarSolicitud: paso a EN_EVALUACION', () => {
     const clasificar = vi.spyOn(s.solicitudes, 'clasificarSolicitud').mockResolvedValue(trasClasificar);
     const cambiar = vi.spyOn(s.solicitudes, 'cambiarEstado').mockImplementation(cambiarEstadoImpl);
     const { default: ClasificarSolicitud } = await import('../solicitudes/ClasificarSolicitud.jsx');
-    renderEn('/supervisor/solicitudes/7/clasificar', '/supervisor/solicitudes/:id/clasificar', ClasificarSolicitud);
+    await renderEn('/supervisor/solicitudes/7/clasificar', '/supervisor/solicitudes/:id/clasificar', ClasificarSolicitud);
     fireEvent.click(await screen.findByRole('button', { name: /Guardar/ }));
     return { clasificar, cambiar };
   }
@@ -99,6 +103,30 @@ describe('ClasificarSolicitud: paso a EN_EVALUACION', () => {
     );
     expect(screen.getByText(/Estado actual:/).parentElement).toHaveTextContent('Estado actual: Registrada (REGISTRADA)');
   });
+
+  it('envía solo categoriaId, prioridadId y areaId y muestra el limiteResolucion devuelto', async () => {
+    const s = await modoApi();
+    vi.spyOn(s.catalogos, 'getCategorias').mockResolvedValue([{ id: 1, nombre: 'Mantenimiento', activo: true }]);
+    vi.spyOn(s.catalogos, 'getPrioridades').mockResolvedValue([{ id: 1, codigo: 'ALTA', nombre: 'Alta', nivel: 1, activo: true }]);
+    vi.spyOn(s.catalogos, 'getAreas').mockResolvedValue([{ id: 1, nombre: 'TI', activo: true }]);
+    vi.spyOn(s.solicitudes, 'getSolicitudAny').mockResolvedValueOnce(conEstado('REGISTRADA', 'Registrada'));
+    const clasificar = vi.spyOn(s.solicitudes, 'clasificarSolicitud').mockResolvedValue(
+      conEstado('EN_EVALUACION', 'En evaluación', { limiteResolucion: '2026-11-26T22:00:00Z' }),
+    );
+    const { default: ClasificarSolicitud } = await import('../solicitudes/ClasificarSolicitud.jsx');
+    await renderEn('/supervisor/solicitudes/7/clasificar', '/supervisor/solicitudes/:id/clasificar', ClasificarSolicitud);
+
+    // Vista previa calculada en el front, rotulada como estimación
+    expect(await screen.findByText('Estimado; el sistema lo confirma al guardar')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Guardar/ }));
+    expect(await screen.findByText(/Clasificación actualizada con éxito/)).toBeInTheDocument();
+    expect(clasificar).toHaveBeenCalledWith(7, { categoriaId: 1, prioridadId: 1, areaId: 1 });
+    // 26 nov 22:00 UTC = 26 nov 17:00 en Lima
+    const limite = screen.getByText(/Límite de resolución:/);
+    expect(limite).toHaveTextContent(/26 nov\.? 2026/);
+    expect(limite).toHaveTextContent(/5:00/);
+  });
 });
 
 describe('AsignarTecnico: estado tras asignar', () => {
@@ -112,7 +140,7 @@ describe('AsignarTecnico: estado tras asignar', () => {
     vi.spyOn(s.usuarios, 'getTecnicos').mockResolvedValue([{ id: 9, nombre: 'Diego Morales', correo: 'diego@u.edu' }]);
     vi.spyOn(s.dashboard, 'getDashboard').mockResolvedValue({ porResponsable: [] });
     const { default: AsignarTecnico } = await import('../solicitudes/AsignarTecnico.jsx');
-    renderEn('/supervisor/solicitudes/7/asignar', '/supervisor/solicitudes/:id/asignar', AsignarTecnico);
+    await renderEn('/supervisor/solicitudes/7/asignar', '/supervisor/solicitudes/:id/asignar', AsignarTecnico);
 
     fireEvent.click(await screen.findByRole('radio'));
     fireEvent.click(screen.getByRole('button', { name: 'Asignar técnico' }));
@@ -137,5 +165,37 @@ describe('AsignarTecnico: estado tras asignar', () => {
     await preparar({ cambiarEstadoImpl: async () => conEstado('ASIGNADA', 'Asignada') });
     expect(await screen.findByText(/Técnico asignado con éxito/)).toBeInTheDocument();
     expect(screen.getByText(/Estado actual:/).parentElement).toHaveTextContent('Estado actual: Asignada');
+  });
+});
+
+describe('AsignarTecnico: área sin técnicos', () => {
+  it('ofrece "Ver técnicos de otras áreas", carga los activos sin areaId y muestra el área de cada uno', async () => {
+    const s = await modoApi();
+    vi.spyOn(s.solicitudes, 'getSolicitudAny').mockResolvedValue(conEstado('EN_EVALUACION', 'En evaluación'));
+    vi.spyOn(s.dashboard, 'getDashboard').mockResolvedValue({ porResponsable: [] });
+    vi.spyOn(s.catalogos, 'getAreas').mockResolvedValue([{ id: 1, nombre: 'TI' }, { id: 2, nombre: 'Mantenimiento' }]);
+    const getTecnicos = vi.spyOn(s.usuarios, 'getTecnicos').mockImplementation(async (areaId) => (
+      areaId
+        ? []
+        : [
+          { id: 9, nombre: 'Diego Morales', correo: 'diego@u.edu', areaId: 2, activo: true },
+          { id: 10, nombre: 'Inactivo Pérez', correo: 'ina@u.edu', areaId: 2, activo: false },
+          { id: 11, nombre: 'Sin Área', correo: 'sa@u.edu', areaId: null, activo: true },
+        ]
+    ));
+    const { default: AsignarTecnico } = await import('../solicitudes/AsignarTecnico.jsx');
+    await renderEn('/supervisor/solicitudes/7/asignar', '/supervisor/solicitudes/:id/asignar', AsignarTecnico);
+
+    expect(await screen.findByText('No se encontraron técnicos activos en esta área')).toBeInTheDocument();
+    expect(getTecnicos).toHaveBeenCalledWith(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ver técnicos de otras áreas' }));
+
+    expect(await screen.findByText('Diego Morales')).toBeInTheDocument();
+    expect(getTecnicos).toHaveBeenLastCalledWith();
+    expect(screen.getByText('Área: Mantenimiento')).toBeInTheDocument();
+    expect(screen.getByText('Área: Sin área asignada')).toBeInTheDocument();
+    expect(screen.queryByText('Inactivo Pérez')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Técnicos activos de todas las áreas' })).toBeInTheDocument();
   });
 });

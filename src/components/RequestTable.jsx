@@ -1,9 +1,10 @@
 import './tabla.css';
+import { tarjetaClicable } from './tarjetaClicable';
 import Badge from './Badge';
 import Button from './Button';
 import Icon from './Icon';
 import MenuAcciones from './MenuAcciones';
-import { esVencida } from '../config/vigencia';
+import { solicitudVencida } from '../utils/plazoSolicitud';
 
 export default function RequestTable({
   requests = [],
@@ -31,7 +32,15 @@ export default function RequestTable({
     if (e.target !== e.currentTarget) return;
     if (e.key === 'Enter') { e.preventDefault(); onOpen && onOpen(code); }
   };
-  const prioridadUi = (v) => (v ? <Badge texto={v} /> : <span className="sin-clasificar">Sin clasificar</span>);
+  // Categoría y prioridad usan el mismo texto cuando falta el dato
+  const sinDato = (v) => !v || v === 'Sin categoría' || v === '—';
+  const sinClasificar = <span className="sin-clasificar">Sin clasificar</span>;
+  const categoriaUi = (v) => (sinDato(v) ? sinClasificar : v);
+  const prioridadUi = (v) => (sinDato(v) ? sinClasificar : <Badge texto={v} />);
+  // Duplicada confirmada: CERRADA con tipoCierre DUPLICADA (no hay estado DUPLICADA)
+  const estadoUi = (r, status) => (r.tipoCierre === 'DUPLICADA'
+    ? <Badge type="closed">Cerrada · Duplicada</Badge>
+    : <Badge texto={status} />);
 
   // Una acción principal compacta + el resto en el menú "⋯"
   const renderAcciones = (r, code) => {
@@ -55,15 +64,15 @@ export default function RequestTable({
 
   return (
     <>
-      <div className="desktop-table">
+      <div className="desktop-table" role="region" tabIndex={0} aria-label="Tabla de solicitudes">
         <table>
           <thead>
             <tr>
               <th>Solicitud</th>
-              <th>Categoría</th>
+              <th className="col-secundaria">Categoría</th>
               <th>Estado</th>
               <th>Prioridad</th>
-              {!compact && <th>Responsable</th>}
+              {!compact && <th className="col-secundaria">Responsable</th>}
               <th>
                 <span className="sr-only">Acción</span>
               </th>
@@ -97,16 +106,16 @@ export default function RequestTable({
                       <span>{title}</span>
                     </button>
                   </td>
-                  <td>{category}</td>
+                  <td className="col-secundaria">{categoriaUi(category)}</td>
                   <td>
                     <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                      <Badge texto={status} />
-                      {mostrarVencidas && esVencida(r) && <Badge texto="Vencida" />}
+                      {estadoUi(r, status)}
+                      {mostrarVencidas && solicitudVencida(r) && <Badge texto="Vencida" />}
                     </div>
                   </td>
                   <td>{prioridadUi(priority)}</td>
                   {!compact && (
-                    <td>
+                    <td className="col-secundaria">
                       <span className="owner">
                         {owner !== 'Sin asignar' && <i>{getInitials(owner)}</i>}
                         {owner}
@@ -131,22 +140,26 @@ export default function RequestTable({
           const date = r.fecha || r.date;
 
           return (
-            <article className="request-card" key={code}>
+            <article
+              className="request-card request-card-clicable"
+              key={code}
+              {...tarjetaClicable(() => onOpen && onOpen(code))}
+            >
               <div className="request-card-head">
                 <div>
                   <strong>{code}</strong>
                   {date && <span>{date}</span>}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                  <Badge texto={status} />
-                  {mostrarVencidas && esVencida(r) && <Badge texto="Vencida" />}
+                  {estadoUi(r, status)}
+                  {mostrarVencidas && solicitudVencida(r) && <Badge texto="Vencida" />}
                 </div>
               </div>
               <h3>{title}</h3>
               <div className="request-meta">
                 <div>
                   <small>Categoría</small>
-                  <span>{category}</span>
+                  <span>{categoriaUi(category)}</span>
                 </div>
                 <div>
                   <small>Prioridad</small>

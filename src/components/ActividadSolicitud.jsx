@@ -40,7 +40,7 @@ export function construirActividad({ solicitud, historial = [], comentarios = []
       tipo: 'estado',
       texto: h.estadoOrigen ? `${h.estadoOrigen} → ${h.estadoDestino}` : `Estado: ${h.estadoDestino}`,
       detalle: h.observacion || '',
-      autor: h.cambiadoPor,
+      autor: h.actorNombre || h.cambiadoPor || '',
       tiempo: h.tiempo,
       orden: ts(h.cambiadoEn) ?? Infinity,
       seq: 1 + i,
@@ -109,9 +109,9 @@ export default function ActividadSolicitud({
                       <strong>{ev.texto}</strong>
                       <small>{ev.tiempo}</small>
                     </div>
-                    {(ev.detalle || ev.autor) && (
-                      <p className="actividad-texto">{ev.detalle || `por ${ev.autor}`}</p>
-                    )}
+                    {/* Actor y observación en líneas separadas; sin actor, solo la observación */}
+                    {ev.autor && <p className="actividad-texto">Registrado por {ev.autor}</p>}
+                    {ev.detalle && <p className="actividad-texto">{ev.detalle}</p>}
                   </>
                 )}
               </div>

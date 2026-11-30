@@ -140,6 +140,11 @@ export async function request(path, options = {}) {
     }
 
     if (!response.ok) {
+      // Cuerpo de error JSON servido sin content-type JSON (ej. el 409 de duplicado)
+      if (typeof body === 'string' && /^\s*\{/.test(body)) {
+        try { body = JSON.parse(body); } catch { /* se conserva como texto */ }
+      }
+      // err.body expone el cuerpo completo (ej. SolicitudDuplicadaErrorResponse)
       const err = new Error(humanMessage(response.status, body, Boolean(token)));
       err.status = response.status;
       err.body   = body;

@@ -8,18 +8,21 @@ import {
   cambiarEstado,
 } from '../services/solicitudes.js';
 import { getTecnicos } from '../services/usuarios.js';
+import { getAreas } from '../services/catalogos.js';
 import { getDashboard } from '../services/dashboard.js';
 import { getErrorMessage } from '../services/apiClient.js';
 import { mensajeBackend } from './mensajeBackend';
 import PageHead from '../components/PageHead';
 import Button from '../components/Button';
 import Badge from '../components/Badge';
+import { tarjetaClicable } from '../components/tarjetaClicable';
 import Icon from '../components/Icon';
 import Pagination, { usePaginacion } from '../components/Pagination';
 import { SkeletonFilas, SkeletonDetalle } from '../components/Skeleton';
 import EmptyState from '../components/EmptyState';
 import ErrorState from '../components/ErrorState';
 import ConfirmModal from '../components/ConfirmModal';
+import { useToast } from '../components/Toast';
 import './solicitudes.css';
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
@@ -43,6 +46,17 @@ export default function AsignarTecnico() {
   const [errCarga,        setErrCarga]        = useState('');
   const [modalOpen,       setModalOpen]       = useState(false);
   const [successInfo,     setSuccessInfo]     = useState(null);
+  const toast = useToast();
+  // Guarda el resultado y avisa: éxito (se cierra solo) o, si el estado no cambió, error
+  const mostrarResultado = (info) => {
+    setSuccessInfo(info);
+    if (info.aviso) toast.error(info.aviso);
+    else toast.success(info.message);
+  };
+  // Técnicos de otras áreas: se cargan a pedido si el área no tiene técnicos
+  const [otrasAreas,      setOtrasAreas]      = useState(false);
+  const [areasMap,        setAreasMap]        = useState({}); // { [areaId]: nombre }
+  const [errOtrasAreas,   setErrOtrasAreas]   = useState('');
 
   // Cargar datos según si hay :id o si es bandeja general /supervisor/asignacion
   const cargar = useCallback(() => {
@@ -95,6 +109,8 @@ export default function AsignarTecnico() {
   // Cargar técnicos y cargas cuando se tenga una solicitud seleccionada
   useEffect(() => {
     if (!solicitud) return;
+    setOtrasAreas(false);
+    setErrOtrasAreas('');
 
     // Regla RN-004: Debe tener área y categoría antes de buscar técnicos
     const faltaClasificacion = !solicitud.areaId || !solicitud.categoriaId;
@@ -142,6 +158,41 @@ export default function AsignarTecnico() {
       .finally(() => setLoadingTecnicos(false));
   }, [solicitud]);
 
+  // Sin técnicos en el área: carga todos los técnicos activos (sin areaId) con su área
+  const verTecnicosOtrasAreas = async () => {
+    setLoadingTecnicos(true);
+    setErrOtrasAreas('');
+    setSelectedTecnicoId('');
+    try {
+      let todos;
+      let areas;
+      if (USE_MOCKS) {
+        todos = [
+          { id: 101, nombre: 'Diego Morales', correo: 'diego.morales@universidad.edu', areaId: 1, activo: true },
+          { id: 102, nombre: 'Laura Díaz',    correo: 'laura.diaz@universidad.edu',    areaId: 2, activo: true },
+          { id: 103, nombre: 'Carlos Peña',   correo: 'carlos.pena@universidad.edu',   areaId: 2, activo: true },
+        ];
+        areas = [
+          { id: 1, nombre: 'Tecnologías de la Información' },
+          { id: 2, nombre: 'Servicios Generales y Mantenimiento' },
+        ];
+      } else {
+        // El catálogo de áreas solo sirve para mostrar el nombre: si falla, no bloquea
+        [todos, areas] = await Promise.all([getTecnicos(), getAreas().catch(() => [])]);
+      }
+      setAreasMap(Object.fromEntries((areas || []).map((a) => [String(a.id), a.nombre])));
+      setTecnicos((todos || []).filter((t) => t.activo !== false));
+      setOtrasAreas(true);
+    } catch (err) {
+      setErrOtrasAreas(`No pudimos cargar los técnicos de otras áreas: ${getErrorMessage(err)}`);
+    } finally {
+      setLoadingTecnicos(false);
+    }
+  };
+
+  const nombreArea = (areaId) =>
+    (areaId != null && areasMap[String(areaId)]) || 'Sin área asignada';
+
   // Manejo de confirmación de asignación
   const handleConfirmAsignar = async () => {
     setModalOpen(false);
@@ -162,7 +213,7 @@ export default function AsignarTecnico() {
         responsable: tecnicoObj?.nombre || 'Técnico asignado',
         estado: 'Asignada',
       }));
-      setSuccessInfo({
+      mostrarResultado({
         message: `Solicitud asignada exitosamente a ${tecnicoObj?.nombre || 'el técnico seleccionado'}.`,
         estado: 'Asignada',
         tecnicoNombre: tecnicoObj?.nombre,
@@ -197,7 +248,7 @@ export default function AsignarTecnico() {
       }
 
       if (actual) setSolicitud(actual);
-      setSuccessInfo({
+      mostrarResultado({
         message: `Técnico asignado con éxito a la solicitud ${solicitud.codigo}.`,
         estado: actual?.estado ?? 'Desconocido',
         tecnicoNombre: tecnicoObj?.nombre || 'Técnico',
@@ -262,13 +313,13 @@ export default function AsignarTecnico() {
               </div>
               <Pagination pagina={pagina} total={sinAsignarList.length} onChange={setPagina} posicion="arriba" />
             </div>
-            <div className="desktop-table">
+            <div className="desktop-table" role="region" tabIndex={0} aria-label="Tabla de solicitudes por asignar">
               <table className="req-table">
                 <thead>
                   <tr>
                     <th>Solicitud</th>
-                    <th>Categoría</th>
-                    <th>Área</th>
+                    <th className="col-secundaria">Categoría</th>
+                    <th className="col-secundaria">Área</th>
                     <th>Prioridad</th>
                     <th>Estado</th>
                     <th style={{ textAlign: 'right' }}>Acción</th>
@@ -285,8 +336,8 @@ export default function AsignarTecnico() {
                             <span>{r.titulo}</span>
                           </div>
                         </td>
-                        <td>{r.categoria || <small className="muted-note">Sin categoría</small>}</td>
-                        <td>{r.area || <small className="muted-note">Sin área</small>}</td>
+                        <td className="col-secundaria">{r.categoria || <small className="muted-note">Sin categoría</small>}</td>
+                        <td className="col-secundaria">{r.area || <small className="muted-note">Sin área</small>}</td>
                         <td>{r.prioridad ? <Badge texto={r.prioridad} /> : '—'}</td>
                         <td><Badge texto={r.estado} /></td>
                         <td className="act">
@@ -313,6 +364,33 @@ export default function AsignarTecnico() {
                   })}
                 </tbody>
               </table>
+            </div>
+
+            <div className="mobile-cards">
+              {sinAsignarPagina.map((r) => {
+                const faltaClasificar = !r.areaId || !r.categoriaId;
+                const destino = `/supervisor/solicitudes/${r.codigo || r.id}/${faltaClasificar ? 'clasificar' : 'asignar'}`;
+                return (
+                  <article
+                    className="request-card request-card-clicable"
+                    key={r.codigo || r.id}
+                    {...tarjetaClicable(() => navigate(destino))}
+                  >
+                    <div className="request-card-head">
+                      <div><strong>{r.codigo}</strong></div>
+                      <Badge texto={r.estado} />
+                    </div>
+                    <h3>{r.titulo}</h3>
+                    <div className="request-meta">
+                      <div><small>Categoría</small><span>{r.categoria || 'Sin categoría'}</span></div>
+                      <div><small>Prioridad</small>{r.prioridad ? <Badge texto={r.prioridad} /> : <span>—</span>}</div>
+                    </div>
+                    <Button variant={faltaClasificar ? 'secondary' : 'primary'} full onClick={() => navigate(destino)}>
+                      {faltaClasificar ? 'Clasificar primero' : 'Asignar técnico'}
+                    </Button>
+                  </article>
+                );
+              })}
             </div>
             <Pagination pagina={pagina} total={sinAsignarList.length} onChange={setPagina} posicion="abajo" />
             </>
@@ -360,8 +438,8 @@ export default function AsignarTecnico() {
       {/* Resumen de la solicitud */}
       <section className="panel info-panel" style={{ marginBottom: '24px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '8px' }}>
-          <div>
-            <span className="code" style={{ marginRight: '8px' }}>{solicitud?.codigo}</span>
+          <div className="row wrap">
+            <span className="code">{solicitud?.codigo}</span>
             <Badge texto={solicitud?.estado} />
             {solicitud?.prioridad && <Badge texto={solicitud?.prioridad} />}
           </div>
@@ -387,20 +465,14 @@ export default function AsignarTecnico() {
         </div>
       )}
 
-      {/* Pantalla de Éxito */}
+      {/* Resultado tras asignar: el aviso va en un toast; aquí quedan el estado y los siguientes pasos */}
       {successInfo && (
-        <div
-          className={`message ${successInfo.aviso ? 'error' : 'success'}`}
-          role={successInfo.aviso ? 'alert' : 'status'}
-          style={{ marginBottom: '20px' }}
-        >
-          <Icon name={successInfo.aviso ? 'alert' : 'check'} />
-          <div style={{ flex: 1 }}>
-            <strong>{successInfo.aviso || successInfo.message}</strong>
-            <p style={{ margin: '4px 0 0 0' }}>
+        <section className="panel" style={{ padding: '20px', marginBottom: '20px' }}>
+          <div>
+            <p style={{ margin: 0 }}>
               Estado actual: <strong>{successInfo.estado}</strong> · Responsable: <strong>{successInfo.tecnicoNombre}</strong>
             </p>
-            <div style={{ marginTop: '12px', display: 'flex', gap: '10px' }}>
+            <div style={{ marginTop: '12px', display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
               <Button onClick={() => navigate(`/solicitudes/${solicitud?.codigo}`)}>
                 Ver detalle de solicitud
               </Button>
@@ -409,7 +481,7 @@ export default function AsignarTecnico() {
               </Button>
             </div>
           </div>
-        </div>
+        </section>
       )}
 
       {/* BLOQUEO POR REGLA RN-004: Falta clasificar */}
@@ -436,20 +508,38 @@ export default function AsignarTecnico() {
         <section className="panel" style={{ padding: '24px' }}>
           <div className="panel-head" style={{ marginBottom: '16px' }}>
             <div>
-              <h2 style={{ fontSize: '16px', margin: 0 }}>Técnicos disponibles en {solicitud.area}</h2>
+              <h2 style={{ fontSize: '16px', margin: 0 }}>
+                {otrasAreas ? 'Técnicos activos de todas las áreas' : `Técnicos disponibles en ${solicitud.area}`}
+              </h2>
               <p style={{ fontSize: '12px', color: 'var(--muted)', margin: '4px 0 0 0' }}>
-                Selecciona al técnico que asumirá la orden de trabajo.
+                {otrasAreas
+                  ? `El área de la solicitud (${solicitud.area}) no tiene técnicos activos. Se indica el área de cada técnico.`
+                  : 'Selecciona al técnico que asumirá la orden de trabajo.'}
               </p>
             </div>
           </div>
+
+          {errOtrasAreas && (
+            <div className="message error" role="alert" style={{ marginBottom: '12px' }}>
+              <Icon name="alert" />
+              <div><p style={{ margin: 0 }}>{errOtrasAreas}</p></div>
+            </div>
+          )}
 
           {loadingTecnicos ? (
             <SkeletonFilas filas={3} columnas={2} />
           ) : tecnicos.length === 0 ? (
             <EmptyState
               icon="users"
-              title="No se encontraron técnicos activos en esta área"
-              text="Pide al administrador que revise los usuarios del área."
+              title={otrasAreas ? 'No hay técnicos activos en ninguna área' : 'No se encontraron técnicos activos en esta área'}
+              text={otrasAreas
+                ? 'Pide al administrador que registre o active técnicos.'
+                : 'Puedes ver los técnicos de otras áreas o pedir al administrador que revise los usuarios del área.'}
+              action={otrasAreas ? null : (
+                <Button variant="secondary" onClick={verTecnicosOtrasAreas}>
+                  Ver técnicos de otras áreas
+                </Button>
+              )}
               compact
             />
           ) : (
@@ -486,6 +576,11 @@ export default function AsignarTecnico() {
                           {t.nombre}
                         </strong>
                         <small style={{ color: 'var(--muted)' }}>{t.correo}</small>
+                        {otrasAreas && (
+                          <small style={{ display: 'block', color: 'var(--muted)' }}>
+                            Área: {nombreArea(t.areaId)}
+                          </small>
+                        )}
                       </div>
                     </div>
 

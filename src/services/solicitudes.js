@@ -7,6 +7,7 @@ import {
   mapHistorialItem,
   mapAsignacion,
 } from './mappers.js';
+import { getPrioridadesCache } from './catalogos.js';
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
 
@@ -21,20 +22,23 @@ const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
  */
 export async function getSolicitudes(params = {}) {
   const qs = buildQS(params);
-  const data = await apiGet(`/api/solicitudes${qs}`);
-  return (data ?? []).map(mapSolicitud);
+  const [data, catalogos] = await Promise.all([
+    apiGet(`/api/solicitudes${qs}`),
+    catalogosSolicitud(),
+  ]);
+  return (data ?? []).map((s) => mapSolicitud(s, catalogos));
 }
 
 /** GET /api/solicitudes/{id} */
 export async function getSolicitudById(id) {
   const data = await apiGet(`/api/solicitudes/${id}`);
-  return mapSolicitud(data);
+  return mapSolicitud(data, await catalogosSolicitud());
 }
 
 /** GET /api/solicitudes/codigo/{codigo} */
 export async function getSolicitudByCodigo(codigo) {
   const data = await apiGet(`/api/solicitudes/codigo/${encodeURIComponent(codigo)}`);
-  return mapSolicitud(data);
+  return mapSolicitud(data, await catalogosSolicitud());
 }
 
 /** Busca solicitud por ID numérico o por código (SIG-...) de forma defensiva */
@@ -100,7 +104,7 @@ export async function crearSolicitud(payload) {
     descripcion: payload.descripcion,
     ubicacion:   payload.ubicacion,
   });
-  return mapSolicitud(data);
+  return mapSolicitud(data, await catalogosSolicitud());
 }
 
 /**
@@ -113,12 +117,13 @@ export async function cambiarEstado(id, estadoApi, opciones = {}) {
   if (opciones.observacion) body.observacion = opciones.observacion;
   if (opciones.solucion)    body.solucion    = opciones.solucion;
   const data = await apiPut(`/api/solicitudes/${id}/estado`, body);
-  return mapSolicitud(data);
+  return mapSolicitud(data, await catalogosSolicitud());
 }
 
 /**
  * PUT /api/solicitudes/{id}/clasificacion
- * Body: { categoriaId, prioridadId, areaId, fechaLimite? }
+ * Body (ClasificarSolicitudRequest): solo { categoriaId, prioridadId, areaId }.
+ * El límite de resolución lo calcula el backend y llega en la respuesta (limiteResolucion).
  */
 export async function clasificarSolicitud(id, payload) {
   const body = {
@@ -126,9 +131,8 @@ export async function clasificarSolicitud(id, payload) {
     prioridadId:  payload.prioridadId,
     areaId:       payload.areaId,
   };
-  if (payload.fechaLimite) body.fechaLimite = payload.fechaLimite;
   const data = await apiPut(`/api/solicitudes/${id}/clasificacion`, body);
-  return mapSolicitud(data);
+  return mapSolicitud(data, await catalogosSolicitud());
 }
 
 // ---------------------------------------------------------------------------
@@ -218,6 +222,11 @@ export async function asignarTecnico(solicitudId, tecnicoId) {
 // ---------------------------------------------------------------------------
 // Helpers internos
 // ---------------------------------------------------------------------------
+
+/** Catálogos que necesita mapSolicitud (prioridades, para el código de prioridad). */
+async function catalogosSolicitud() {
+  return { prioridades: await getPrioridadesCache() };
+}
 
 function buildQS(params) {
   const entries = Object.entries(params).filter(

@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useToast } from '../components/Toast';
 import { useAuth } from '../hooks/useAuth';
 import { ROLES, ROLE_HOME } from '../config/constants';
 import AuthShell from './AuthShell';
@@ -18,6 +19,14 @@ export default function LoginPage() {
   const [params]   = useSearchParams();
 
   const notice     = location.state?.notice || '';
+  // El aviso de la pantalla anterior (ej. sesión cerrada) se muestra como toast, una sola vez
+  const toast = useToast();
+  const avisoMostrado = useRef(null);
+  useEffect(() => {
+    if (!notice || avisoMostrado.current === location.key) return;
+    avisoMostrado.current = location.key;
+    toast.success(notice);
+  }, [notice, location.key, toast]);
   // Mensaje de sesión caducada enviado por apiClient vía query param
   const expiredMsg = params.get('expired') === '1'
     ? (params.get('msg') || 'Tu sesión ha caducado. Inicia sesión nuevamente.')
@@ -94,13 +103,6 @@ export default function LoginPage() {
     <AuthShell>
       <h1>Iniciar sesión</h1>
       <p className="auth-lead">Ingresa con tu correo institucional</p>
-
-      {notice && (
-        <div className="message success" role="status">
-          <Icon name="check" />
-          <div><strong>{notice}</strong></div>
-        </div>
-      )}
 
       {expiredMsg && (
         <div className="message error" role="alert">

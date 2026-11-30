@@ -25,6 +25,7 @@ import FormField from '../components/FormField';
 import FormSelect from '../components/FormSelect';
 import PasswordField from '../components/PasswordField';
 import FormModal from '../components/FormModal';
+import { useToast } from '../components/Toast';
 import './administracion.css';
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
@@ -45,7 +46,9 @@ export default function GestionUsuarios() {
   const [areas,     setAreas]     = useState([]);
   const [loading,   setLoading]   = useState(true);
   const [errLoad,   setErrLoad]   = useState('');
-  const [feedback,  setFeedback]  = useState(null); // { type, message }
+  // Avisos de las acciones (crear, editar, activar…) como toasts
+  const toast = useToast();
+  const avisar = ({ type, message }) => (type === 'error' ? toast.error(message) : toast.success(message));
 
   // Filtros
   const [busqueda,      setBusqueda]      = useState('');
@@ -87,17 +90,11 @@ export default function GestionUsuarios() {
     cargarDatos();
   }, []);
 
-  // Limpiar mensaje de feedback tras 5 segundos
-  useEffect(() => {
-    if (!feedback) return;
-    const timer = setTimeout(() => setFeedback(null), 5000);
-    return () => clearTimeout(timer);
-  }, [feedback]);
-
-  // Nombre de área según ID
-  const getAreaNombre = (areaId) => {
-    if (!areaId) return 'Sin área';
-    const a = areas.find((x) => String(x.id) === String(areaId));
+  // Área en la lista: solo aplica a técnicos; para los demás roles, "—"
+  const getAreaNombre = (u) => {
+    if (u.rol !== ROLES.TECNICO) return '—';
+    if (!u.areaId) return 'Sin área';
+    const a = areas.find((x) => String(x.id) === String(u.areaId));
     return a ? a.nombre : 'Sin área';
   };
 
@@ -153,11 +150,11 @@ export default function GestionUsuarios() {
     if (!userToDeactivate) return;
     try {
       await desactivarUsuario(userToDeactivate.id, userToDeactivate);
-      setFeedback({ type: 'success', message: `El usuario "${userToDeactivate.nombre}" fue desactivado.` });
+      avisar({ type: 'success', message: `El usuario "${userToDeactivate.nombre}" fue desactivado.` });
       setUserToDeactivate(null);
       await cargarDatos();
     } catch (err) {
-      setFeedback({ type: 'error', message: getErrorMessage(err, 'No se pudo desactivar el usuario.') });
+      avisar({ type: 'error', message: getErrorMessage(err, 'No se pudo desactivar el usuario.') });
       setUserToDeactivate(null);
     }
   };
@@ -166,10 +163,10 @@ export default function GestionUsuarios() {
   const handleActivar = async (user) => {
     try {
       await activarUsuario(user.id, user);
-      setFeedback({ type: 'success', message: `El usuario "${user.nombre}" fue reactivado.` });
+      avisar({ type: 'success', message: `El usuario "${user.nombre}" fue reactivado.` });
       await cargarDatos();
     } catch (err) {
-      setFeedback({ type: 'error', message: getErrorMessage(err, 'No se pudo reactivar el usuario.') });
+      avisar({ type: 'error', message: getErrorMessage(err, 'No se pudo reactivar el usuario.') });
     }
   };
 
@@ -217,18 +214,6 @@ export default function GestionUsuarios() {
           </Button>
         }
       />
-
-      {/* Alerta de feedback temporal */}
-      {feedback && (
-        <div
-          className={`message ${feedback.type === 'error' ? 'error' : 'success'}`}
-          style={{ marginBottom: '16px' }}
-          role="status"
-        >
-          <Icon name={feedback.type === 'error' ? 'alert' : 'check'} />
-          <div><strong>{feedback.message}</strong></div>
-        </div>
-      )}
 
       {/* Panel principal de tabla y filtros */}
       <section className="panel table-panel">
@@ -320,14 +305,14 @@ export default function GestionUsuarios() {
 
         {/* Tabla en escritorio (> 720px) */}
         {!loading && !errLoad && usuariosFiltrados.length > 0 && (
-          <div className="desktop-table">
+          <div className="desktop-table" role="region" tabIndex={0} aria-label="Tabla de usuarios">
             <table>
               <thead>
                 <tr>
                   <th>Usuario</th>
-                  <th>Correo</th>
+                  <th className="col-secundaria">Correo</th>
                   <th>Rol</th>
-                  <th>Área responsable</th>
+                  <th className="col-secundaria">Área responsable</th>
                   <th>Estado</th>
                   <th style={{ textAlign: 'right' }}>Acciones</th>
                 </tr>
@@ -352,14 +337,14 @@ export default function GestionUsuarios() {
                           </div>
                         </div>
                       </td>
-                      <td style={{ color: 'var(--carbon)' }}>{u.correo}</td>
+                      <td className="col-secundaria" style={{ color: 'var(--carbon)' }}>{u.correo}</td>
                       <td>
                         <span className={`role-tag role-tag-${roleSlug}`}>
                           {ROLE_LABEL[u.rol] || u.rol}
                         </span>
                       </td>
-                      <td style={{ color: u.areaId ? 'var(--carbon)' : 'var(--muted)' }}>
-                        {getAreaNombre(u.areaId)}
+                      <td className="col-secundaria" style={{ color: u.rol === ROLES.TECNICO && u.areaId ? 'var(--carbon)' : 'var(--muted)' }}>
+                        {getAreaNombre(u)}
                       </td>
                       <td>
                         <Badge texto={u.activo ? 'Activo' : 'Inactivo'} />
@@ -438,7 +423,7 @@ export default function GestionUsuarios() {
                     </div>
                     <div>
                       <small>Área</small>
-                      <span>{getAreaNombre(u.areaId)}</span>
+                      <span>{getAreaNombre(u)}</span>
                     </div>
                   </div>
 
@@ -489,13 +474,13 @@ export default function GestionUsuarios() {
           onClose={() => setShowCreate(false)}
           onSuccess={async () => {
             setShowCreate(false);
-            setFeedback({ type: 'success', message: 'Usuario creado exitosamente.' });
+            avisar({ type: 'success', message: 'Usuario creado exitosamente.' });
             await cargarDatos();
           }}
           onAreaAssignFailed={async (creado) => {
             setShowCreate(false);
             await cargarDatos();
-            setFeedback({
+            avisar({
               type: 'error',
               message: 'Usuario creado, pero no se pudo asignar el área. Edítalo para asignarla.',
             });
@@ -515,7 +500,7 @@ export default function GestionUsuarios() {
           onConfirmRoleChange={(payload) => setPendingRoleChange(payload)}
           onSuccess={async () => {
             setEditingUser(null);
-            setFeedback({ type: 'success', message: 'Usuario actualizado exitosamente.' });
+            avisar({ type: 'success', message: 'Usuario actualizado exitosamente.' });
             await cargarDatos();
           }}
         />
@@ -543,7 +528,7 @@ export default function GestionUsuarios() {
             setPendingRoleChange(null);
             if (onSuccessCallback) onSuccessCallback();
           } catch (err) {
-            setFeedback({ type: 'error', message: getErrorMessage(err, 'No se pudo cambiar el rol del usuario.') });
+            avisar({ type: 'error', message: getErrorMessage(err, 'No se pudo cambiar el rol del usuario.') });
             setPendingRoleChange(null);
           }
         }}
@@ -633,8 +618,8 @@ function CreateUserModal({ roles, areas, onClose, onSuccess, onAreaAssignFailed 
 
       const creado = await registrarUsuario(payload);
 
-      // 2. Flujo normal: si se seleccionó área (ej. TECNICO), se asigna mediante PUT /api/usuarios/{id}
-      if (areaId && creado?.id) {
+      // 2. Solo los técnicos llevan área: se asigna mediante PUT /api/usuarios/{id}
+      if (esTecnico && areaId && creado?.id) {
         try {
           await actualizarUsuario(creado.id, {
             nombres:   creado.nombres || nombres.trim(),
@@ -744,22 +729,25 @@ function CreateUserModal({ roles, areas, onClose, onSuccess, onAreaAssignFailed 
           value={rol}
           onChange={(val) => {
             setRol(val);
-            if (val !== ROLES.TECNICO && !areaId) setAreaId('');
+            // El área solo aplica a técnicos
+            if (val !== ROLES.TECNICO) setAreaId('');
           }}
           required
           options={roles.map((r) => ({ value: r, label: ROLE_LABEL[r] || r }))}
           error={getErr('rol')}
         />
 
-        <FormSelect
-          label={esTecnico ? 'Área técnica' : 'Área responsable'}
-          value={areaId}
-          onChange={setAreaId}
-          required={esTecnico}
-          placeholder={esTecnico ? 'Selecciona el área' : 'Sin área asignada'}
-          options={areas.map((a) => ({ value: String(a.id), label: a.nombre }))}
-          error={getErr('areaId')}
-        />
+        {esTecnico && (
+          <FormSelect
+            label="Área responsable"
+            value={areaId}
+            onChange={setAreaId}
+            required
+            placeholder="Selecciona el área"
+            options={areas.map((a) => ({ value: String(a.id), label: a.nombre }))}
+            error={getErr('areaId')}
+          />
+        )}
       </div>
     </FormModal>
   );
@@ -802,12 +790,17 @@ function EditUserModal({ user, isSelf, roles, areas, onClose, onConfirmRoleChang
   const initialAreaId   = user.areaId ? String(user.areaId) : '';
   const initialActivo   = user.activo ?? true;
 
+  // El área solo cuenta para técnicos: con otro rol se envía areaId null.
+  // Se conserva el valor elegido por si se vuelve a TECNICO antes de guardar.
+  const areaEfectiva        = esTecnico ? areaId : '';
+  const areaInicialEfectiva = initialRol === ROLES.TECNICO ? initialAreaId : '';
+
   const hasChanges =
     nombres !== initialNombres ||
     apellidos !== initialApellidos ||
     correo !== initialCorreo ||
     rol !== initialRol ||
-    areaId !== initialAreaId ||
+    areaEfectiva !== areaInicialEfectiva ||
     activo !== initialActivo;
 
   const handleSubmit = async (e) => {
@@ -821,7 +814,7 @@ function EditUserModal({ user, isSelf, roles, areas, onClose, onConfirmRoleChang
       nombres:   nombres.trim(),
       apellidos: apellidos.trim(),
       correo:    correo.trim().toLowerCase(),
-      areaId:    areaId ? Number(areaId) : null,
+      areaId:    areaEfectiva ? Number(areaEfectiva) : null,
       activo:    isSelf ? true : activo,
     };
 
@@ -917,15 +910,17 @@ function EditUserModal({ user, isSelf, roles, areas, onClose, onConfirmRoleChang
           nota={isSelf ? 'No puedes cambiar tu propio rol de administrador.' : undefined}
         />
 
-        <FormSelect
-          label={esTecnico ? 'Área técnica' : 'Área responsable'}
-          value={areaId}
-          onChange={setAreaId}
-          required={esTecnico}
-          placeholder={esTecnico ? 'Selecciona el área (obligatoria)' : 'Sin área asignada'}
-          options={areas.map((a) => ({ value: String(a.id), label: a.nombre }))}
-          error={getErr('areaId')}
-        />
+        {esTecnico && (
+          <FormSelect
+            label="Área responsable"
+            value={areaId}
+            onChange={setAreaId}
+            required
+            placeholder="Selecciona el área (obligatoria)"
+            options={areas.map((a) => ({ value: String(a.id), label: a.nombre }))}
+            error={getErr('areaId')}
+          />
+        )}
       </div>
 
       {/* Estado Activo / Inactivo */}

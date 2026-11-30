@@ -5,13 +5,25 @@
 import { Fragment } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { migasDePan } from '../routes/migas';
+import Icon from './Icon';
 
-export default function Header({ rol }) {
+export default function Header({ rol, onAbrirMenu, menuAbierto = false }) {
   const { pathname, search } = useLocation();
   const migas = migasDePan(pathname, search, rol);
 
   return (
     <header className="topbar">
+      {onAbrirMenu && (
+        <button
+          type="button"
+          className="icon-button menu-hamburguesa"
+          aria-label="Abrir menú"
+          aria-expanded={menuAbierto}
+          onClick={onAbrirMenu}
+        >
+          <Icon name="menu" size={22} />
+        </button>
+      )}
       <nav aria-label="Ruta de navegación" className="migas">
         <ol>
           {migas.map((m, i) => {

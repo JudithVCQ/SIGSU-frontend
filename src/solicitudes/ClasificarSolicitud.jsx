@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ROLES, VIGENCIA } from '../config/constants';
-import { aFechaInput, fechaInputAIso } from '../config/vigencia';
+import { ROLES } from '../config/constants';
+import { formatearFechaHoraLima } from '../config/vigencia';
+import { estimarLimiteClasificacion } from '../utils/plazoSolicitud';
 import { useAuth } from '../hooks/useAuth';
 import { getSolicitudByCodigo as getMock, SOLICITUDES_MOCK } from '../mocks/solicitudes';
 import {
@@ -17,6 +18,7 @@ import Badge from '../components/Badge';
 import Icon from '../components/Icon';
 import { SkeletonDetalle } from '../components/Skeleton';
 import ErrorState from '../components/ErrorState';
+import { useToast } from '../components/Toast';
 import SolicitudesSolicitantePanel from '../components/SolicitudesSolicitantePanel';
 import './solicitudes.css';
 
@@ -36,13 +38,19 @@ export default function ClasificarSolicitud() {
   const [categoriaId, setCategoriaId] = useState('');
   const [prioridadId, setPrioridadId] = useState('');
   const [areaId, setAreaId] = useState('');
-  const [fechaLimite, setFechaLimite] = useState('');
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [errLoad, setErrLoad] = useState('');
   const [errSubmit, setErrSubmit] = useState('');
-  const [successInfo, setSuccessInfo] = useState(null); // { message, estado, estadoApi }
+  const [successInfo, setSuccessInfo] = useState(null); // { message, estado, estadoApi, limiteResolucion, aviso }
+  const toast = useToast();
+  // Guarda el resultado y avisa: éxito (se cierra solo) o, si el estado no cambió, error
+  const mostrarResultado = (info) => {
+    setSuccessInfo(info);
+    if (info.aviso) toast.error(info.aviso);
+    else toast.success(info.message);
+  };
   const [tried, setTried] = useState(false);
 
   // Carga inicial de solicitud y catálogos
@@ -65,9 +73,9 @@ export default function ClasificarSolicitud() {
         { id: 4, nombre: 'Trámites', activo: true },
       ]);
       setPrioridades([
-        { id: 1, nombre: 'Alta', nivel: 1, activo: true },
-        { id: 2, nombre: 'Media', nivel: 2, activo: true },
-        { id: 3, nombre: 'Baja', nivel: 3, activo: true },
+        { id: 1, codigo: 'ALTA', nombre: 'Alta', nivel: 1, activo: true },
+        { id: 2, codigo: 'MEDIA', nombre: 'Media', nivel: 2, activo: true },
+        { id: 3, codigo: 'BAJA', nombre: 'Baja', nivel: 3, activo: true },
       ]);
       setAreas([
         { id: 1, nombre: 'Tecnologías de la Información', activo: true },
@@ -91,11 +99,6 @@ export default function ClasificarSolicitud() {
         const aMap = { 'Tecnologías de la Información': '1', 'Servicios Generales y Mantenimiento': '2', 'Secretaría Académica': '3' };
         if (aMap[s.area]) setAreaId(aMap[s.area]);
       }
-      if (s.fechaLimite) {
-        const d = new Date(s.fechaLimite);
-        if (!isNaN(d.getTime())) setFechaLimite(aFechaInput(d));
-      }
-
       setLoading(false);
       return;
     }
@@ -138,17 +141,6 @@ export default function ClasificarSolicitud() {
           if (found) setAreaId(String(found.id));
         }
 
-        if (sol.fechaLimite) {
-          const d = new Date(sol.fechaLimite);
-          if (!isNaN(d.getTime())) setFechaLimite(aFechaInput(d));
-        } else if (sol.prioridadId || sol.prioridad) {
-          const prioObj = priosActivas.find((p) => String(p.id) === String(sol.prioridadId) || p.nombre === sol.prioridad);
-          const prioNombre = prioObj?.nombre || sol.prioridad || 'Media';
-          const dias = VIGENCIA.plazoDiasPorPrioridad[prioNombre] ?? VIGENCIA.plazoDiasSinPrioridad;
-          const fechaBase = sol.creadoEn ? new Date(sol.creadoEn) : new Date();
-          fechaBase.setDate(fechaBase.getDate() + dias);
-          setFechaLimite(aFechaInput(fechaBase));
-        }
       })
       .catch(() => {
         setErrLoad('No pudimos cargar la información para clasificar. Revisa tu conexión e inténtalo de nuevo.');
@@ -158,18 +150,10 @@ export default function ClasificarSolicitud() {
 
   useEffect(() => { cargar(); }, [cargar]);
 
-  // Actualizar fecha límite sugerida al cambiar la prioridad
-  const handlePrioridadChange = (val) => {
-    setPrioridadId(val);
-    const prioObj = prioridades.find((p) => String(p.id) === String(val));
-    const prioNombre = prioObj?.nombre || 'Media';
-    const dias = VIGENCIA.plazoDiasPorPrioridad[prioNombre] ?? VIGENCIA.plazoDiasSinPrioridad;
-
-    const fechaBase = new Date();
-    fechaBase.setDate(fechaBase.getDate() + dias);
-    const sugerida = aFechaInput(fechaBase);
-    setFechaLimite(sugerida);
-  };
+  // Vista previa del límite de resolución (RN-012/RN-013) según la prioridad elegida.
+  // Solo informativa: no se envía; el backend lo calcula y lo devuelve al guardar.
+  const prioridadSel = prioridades.find((p) => String(p.id) === String(prioridadId)) || null;
+  const limite = prioridadSel ? estimarLimiteClasificacion(solicitud, prioridadSel) : null;
 
   // Validaciones de formulario
   const errors = {
@@ -210,12 +194,11 @@ export default function ClasificarSolicitud() {
     setSubmitting(true);
 
     if (USE_MOCKS) {
-      // Modo mocks
+      // Modo mocks: simula al backend, que calcula y devuelve limiteResolucion
       const cat = categorias.find((c) => String(c.id) === String(categoriaId))?.nombre || '';
       const prio = prioridades.find((p) => String(p.id) === String(prioridadId))?.nombre || '';
       const area = areas.find((a) => String(a.id) === String(areaId))?.nombre || '';
-
-      const fechaLimiteIso = fechaInputAIso(fechaLimite);
+      const limiteResolucion = limite?.fecha ? limite.fecha.toISOString() : null;
 
       const target = SOLICITUDES_MOCK.find((s) => s.codigo === (solicitud.codigo || id));
       if (target) {
@@ -223,10 +206,12 @@ export default function ClasificarSolicitud() {
         target.categoriaId = Number(categoriaId);
         target.prioridad = prio;
         target.prioridadId = Number(prioridadId);
+        target.prioridadCodigo = prioridadSel?.codigo ?? '';
         target.area = area;
         target.areaId = Number(areaId);
         target.estado = 'En evaluación';
-        target.fechaLimite = fechaLimiteIso;
+        target.estadoApi = 'EN_EVALUACION';
+        target.limiteResolucion = limiteResolucion;
       }
 
       setSolicitud((prev) => ({
@@ -235,44 +220,37 @@ export default function ClasificarSolicitud() {
         categoriaId: Number(categoriaId),
         prioridad: prio,
         prioridadId: Number(prioridadId),
+        prioridadCodigo: prioridadSel?.codigo ?? '',
         area,
         areaId: Number(areaId),
         estado: 'En evaluación',
-        fechaLimite: fechaLimiteIso,
+        estadoApi: 'EN_EVALUACION',
+        limiteResolucion,
       }));
 
-      setSuccessInfo({
+      mostrarResultado({
         message: yaClasificada ? 'Clasificación actualizada correctamente.' : 'Solicitud clasificada correctamente.',
         estado: 'En evaluación',
         estadoApi: 'EN_EVALUACION',
+        limiteResolucion,
       });
       setSubmitting(false);
       return;
     }
 
     try {
-      // Fecha límite en ISO (fin del día local) si fue seleccionada
-      const fechaIso = fechaInputAIso(fechaLimite);
-
-      // 1. Invocar PUT /api/solicitudes/{id}/clasificacion
-      await clasificarSolicitud(solicitud.id, {
+      // 1. PUT /api/solicitudes/{id}/clasificacion: solo categoriaId, prioridadId y areaId.
+      //    El backend calcula el límite de resolución y lo devuelve en la respuesta.
+      let actual = await clasificarSolicitud(solicitud.id, {
         categoriaId: Number(categoriaId),
         prioridadId: Number(prioridadId),
         areaId: Number(areaId),
-        fechaLimite: fechaIso,
       });
-
-      // 2. Volver a pedir la solicitud (GET) para conocer el estado real
-      let actual = null;
+      const limiteGuardado = actual?.limiteResolucion ?? null;
       let aviso = '';
-      try {
-        actual = await getSolicitudAny(solicitud.id);
-      } catch (errGet) {
-        aviso = `Solicitud clasificada, pero no se pudo consultar su estado actual: ${mensajeBackend(errGet)}`;
-      }
 
-      // 3. Si sigue en REGISTRADA, pasarla a EN_EVALUACION. Si el backend lo rechaza,
-      //    se avisa y se muestra el estado real (la clasificación sí quedó guardada).
+      // 2. Solo si la respuesta sigue en REGISTRADA, pasarla a EN_EVALUACION. Si el backend
+      //    lo rechaza, se avisa y se muestra el estado real (la clasificación sí quedó guardada).
       if (actual?.estadoApi === 'REGISTRADA') {
         try {
           actual = await cambiarEstado(solicitud.id, 'EN_EVALUACION', { observacion: 'Solicitud clasificada' });
@@ -282,10 +260,11 @@ export default function ClasificarSolicitud() {
       }
 
       if (actual) setSolicitud(actual);
-      setSuccessInfo({
+      mostrarResultado({
         message: yaClasificada ? 'Clasificación actualizada con éxito.' : 'Solicitud clasificada con éxito.',
         estado: actual?.estado ?? 'Desconocido',
         estadoApi: actual?.estadoApi ?? '',
+        limiteResolucion: actual?.limiteResolucion ?? limiteGuardado,
         aviso,
       });
     } catch (err) {
@@ -336,8 +315,8 @@ export default function ClasificarSolicitud() {
       {/* Resumen de la solicitud a clasificar */}
       <section className="panel info-panel" style={{ marginBottom: '24px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '8px' }}>
-          <div>
-            <span className="code" style={{ marginRight: '8px' }}>{solicitud?.codigo}</span>
+          <div className="row wrap">
+            <span className="code">{solicitud?.codigo}</span>
             <Badge texto={solicitud?.estado} />
           </div>
           <small className="muted-note">
@@ -416,20 +395,20 @@ export default function ClasificarSolicitud() {
             </div>
           )}
 
-          {/* Mensaje de éxito tras clasificar */}
+          {/* Resultado tras clasificar: el aviso va en un toast; aquí quedan el estado y los siguientes pasos */}
           {successInfo && (
-            <div
-              className={`message ${successInfo.aviso ? 'error' : 'success'}`}
-              role={successInfo.aviso ? 'alert' : 'status'}
-              style={{ marginBottom: '20px' }}
-            >
-              <Icon name={successInfo.aviso ? 'alert' : 'check'} />
-              <div style={{ flex: 1 }}>
-                <strong>{successInfo.aviso || successInfo.message}</strong>
-                <p style={{ margin: '4px 0 0 0' }}>
+            <section className="panel" style={{ padding: '20px', marginBottom: '20px' }}>
+              <div>
+                <p style={{ margin: 0 }}>
                   Estado actual: <strong>{successInfo.estado}</strong>
                   {successInfo.estadoApi && <> ({successInfo.estadoApi})</>}.
                 </p>
+                {successInfo.limiteResolucion && (
+                  <p style={{ margin: '4px 0 0 0' }}>
+                    Límite de resolución:{' '}
+                    <strong>{formatearFechaHoraLima(new Date(successInfo.limiteResolucion))} (hora de Lima)</strong>
+                  </p>
+                )}
                 <div style={{ marginTop: '12px', display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                   <Button
                     variant="primary"
@@ -445,7 +424,7 @@ export default function ClasificarSolicitud() {
                   </Button>
                 </div>
               </div>
-            </div>
+            </section>
           )}
 
           {/* Formulario de clasificación / edición */}
@@ -512,7 +491,7 @@ export default function ClasificarSolicitud() {
                   <span>2</span>
                   <div>
                     <h2>Prioridad y plazo</h2>
-                    <p>Establece la urgencia y la fecha límite de atención.</p>
+                    <p>Establece la urgencia; el plazo se calcula según la política de plazos.</p>
                   </div>
                 </div>
 
@@ -522,7 +501,7 @@ export default function ClasificarSolicitud() {
                   <span className="select-wrap">
                     <select
                       value={prioridadId}
-                      onChange={(e) => handlePrioridadChange(e.target.value)}
+                      onChange={(e) => setPrioridadId(e.target.value)}
                       aria-invalid={!!getFieldError('prioridadId')}
                     >
                       <option value="">Selecciona una prioridad</option>
@@ -539,19 +518,29 @@ export default function ClasificarSolicitud() {
                   )}
                 </label>
 
-                {/* Fecha Límite */}
-                <label className="field">
-                  <span className="field-label">Fecha límite sugerida</span>
-                  <input
-                    type="date"
-                    value={fechaLimite}
-                    onChange={(e) => setFechaLimite(e.target.value)}
-                    min={aFechaInput(new Date())}
-                  />
-                  <span className="field-hint" style={{ fontSize: '13px', color: 'var(--muted)', marginTop: '2px' }}>
-                    Plazo sugerido según prioridad. Puedes ajustarlo libremente.
-                  </span>
-                </label>
+                {/* Límite de resolución (RN-012): vista previa estimada, no se envía */}
+                <div className="field">
+                  <span className="field-label">Límite de resolución</span>
+                  <p className="limite-resolucion" aria-live="polite" style={{ margin: 0 }}>
+                    {!limite && 'Selecciona una prioridad para ver el límite estimado.'}
+                    {limite?.fecha && `${formatearFechaHoraLima(limite.fecha)} (hora de Lima)`}
+                    {limite && !limite.fecha && 'Plazo no definido'}
+                  </p>
+                  {limite?.fecha && (
+                    <span className="field-hint" style={{ fontSize: '13px', color: 'var(--muted)', marginTop: '2px' }}>
+                      Estimado; el sistema lo confirma al guardar
+                    </span>
+                  )}
+                  {limite && (limite.conservaActual || limite.motivo) && (
+                    <span className="field-hint" style={{ fontSize: '13px', color: 'var(--muted)', marginTop: '2px' }}>
+                      {limite.conservaActual
+                        ? 'Una reclasificación solo puede adelantar el límite, nunca extenderlo.'
+                        : limite.motivo === 'no-definido'
+                          ? 'Esta prioridad no tiene plazo definido en la política de plazos.'
+                          : 'No se pudo estimar: falta la fecha de registro.'}
+                    </span>
+                  )}
+                </div>
               </div>
 
               <div className="form-footer">

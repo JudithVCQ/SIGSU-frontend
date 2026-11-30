@@ -26,6 +26,7 @@ import ErrorState from '../components/ErrorState';
 import ConfirmModal from '../components/ConfirmModal';
 import FormField from '../components/FormField';
 import FormModal from '../components/FormModal';
+import { useToast } from '../components/Toast';
 import './administracion.css';
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
@@ -62,8 +63,10 @@ export default function GestionCatalogos() {
 
   const [loading,      setLoading]      = useState(true);
   const [errLoad,      setErrLoad]      = useState('');
-  const [feedback,     setFeedback]     = useState(null); // { type, message }
   const [busqueda,     setBusqueda]     = useState('');
+  // Avisos de las acciones (crear, editar, desactivar) como toasts
+  const toast = useToast();
+  const avisar = ({ type, message }) => (type === 'error' ? toast.error(message) : toast.success(message));
 
   // Modales
   const [showCreate,       setShowCreate]       = useState(false);
@@ -106,13 +109,6 @@ export default function GestionCatalogos() {
   useEffect(() => {
     cargarCatalogos();
   }, []);
-
-  // Limpiar mensaje de feedback tras 5 segundos
-  useEffect(() => {
-    if (!feedback) return;
-    const timer = setTimeout(() => setFeedback(null), 5000);
-    return () => clearTimeout(timer);
-  }, [feedback]);
 
   // Limpiar búsqueda al cambiar de pestaña
   const handleTabChange = (tabKey) => {
@@ -160,7 +156,7 @@ export default function GestionCatalogos() {
       } else if (type === TABS.PRIORIDADES) {
         await desactivarPrioridad(item.id, item);
       }
-      setFeedback({
+      avisar({
         type: 'success',
         message: `${TAB_CONFIG[type].label.slice(0, -1)} "${item.nombre}" desactivada con éxito.`,
       });
@@ -168,7 +164,7 @@ export default function GestionCatalogos() {
       await cargarCatalogos();
     } catch (err) {
       const msg = err.body?.message || (typeof err.body === 'string' && err.body.trim() ? err.body : null) || err.message;
-      setFeedback({
+      avisar({
         type: 'error',
         message: msg || 'El backend rechazó la desactivación.',
       });
@@ -229,18 +225,6 @@ export default function GestionCatalogos() {
           )
         }
       />
-
-      {/* Alerta de feedback */}
-      {feedback && (
-        <div
-          className={`message ${feedback.type === 'error' ? 'error' : 'success'}`}
-          style={{ marginBottom: '16px' }}
-          role="status"
-        >
-          <Icon name={feedback.type === 'error' ? 'alert' : 'check'} />
-          <div><strong>{feedback.message}</strong></div>
-        </div>
-      )}
 
       {/* Barra de pestañas */}
       <nav className="catalog-tabs" aria-label="Pestañas de catálogos">
@@ -345,7 +329,7 @@ export default function GestionCatalogos() {
 
         {/* Tabla en escritorio (> 720px) */}
         {!loading && !errLoad && itemsFiltrados.length > 0 && (
-          <div className="desktop-table">
+          <div className="desktop-table" role="region" tabIndex={0} aria-label="Tabla del catálogo">
             <table>
               <thead>
                 <tr>
@@ -358,7 +342,7 @@ export default function GestionCatalogos() {
                     </>
                   ) : (
                     <>
-                      <th style={{ width: '10%' }}>ID</th>
+                      <th className="col-secundaria" style={{ width: '10%' }}>ID</th>
                       <th style={{ width: '22%' }}>Código</th>
                       <th>Nombre</th>
                       {activeTab === TABS.PRIORIDADES && <th style={{ width: '14%' }}>Nivel</th>}
@@ -393,7 +377,7 @@ export default function GestionCatalogos() {
                     })
                   : itemsPagina.map((item) => (
                       <tr key={item.id}>
-                        <td style={{ color: 'var(--muted)' }}>#{item.id}</td>
+                        <td className="col-secundaria" style={{ color: 'var(--muted)' }}>#{item.id}</td>
                         <td>
                           <code style={{ fontSize: '13px', fontWeight: 600, color: 'var(--verde)' }}>
                             {item.codigo}
@@ -518,7 +502,7 @@ export default function GestionCatalogos() {
           onClose={() => setShowCreate(false)}
           onSuccess={async () => {
             setShowCreate(false);
-            setFeedback({
+            avisar({
               type: 'success',
               message: `${currentTabCfg.label.slice(0, -1)} creada exitosamente.`,
             });
@@ -534,7 +518,7 @@ export default function GestionCatalogos() {
           onClose={() => setEditingItem(null)}
           onSuccess={async () => {
             setEditingItem(null);
-            setFeedback({
+            avisar({
               type: 'success',
               message: `${TAB_CONFIG[editingItem.type].label.slice(0, -1)} actualizada exitosamente.`,
             });

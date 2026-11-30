@@ -28,6 +28,7 @@ import EmptyState from '../components/EmptyState';
 import ErrorState from '../components/ErrorState';
 import EvidenciasGaleria from '../components/EvidenciasGaleria';
 import ConfirmModal from '../components/ConfirmModal';
+import { useToast } from '../components/Toast';
 import './solicitudes.css';
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
@@ -48,7 +49,8 @@ export default function AtencionSolicitud() {
   const [solucionTexto, setSolucionTexto] = useState('');
   const [solucionError, setSolucionError] = useState('');
   const [archivoError,  setArchivoError]  = useState('');
-  const [mensajeExito,  setMensajeExito]  = useState('');
+  // Confirmaciones de las acciones como toasts
+  const toast = useToast();
   const [modalOpen,     setModalOpen]     = useState(false);
   const [submitting,    setSubmitting]    = useState(false);
 
@@ -137,7 +139,7 @@ export default function AtencionSolicitud() {
         const nuevo = await addSeguimiento(solicitud.id, 'Inició formalmente la atención técnica.');
         setSeguimientos(prev => [...prev, nuevo]);
       }
-      setMensajeExito("Atención iniciada. El estado cambió a 'En atención'.");
+      toast.success("Atención iniciada. El estado cambió a 'En atención'.");
     } catch (err) {
       alert(err.message ?? 'No se pudo iniciar la atención.');
     } finally { setSubmitting(false); }
@@ -158,7 +160,7 @@ export default function AtencionSolicitud() {
         setSeguimientos(prev => [...prev, nuevo]);
       }
       setNotaAvance('');
-      setMensajeExito('Nota de avance registrada.');
+      toast.success('Nota de avance registrada.');
     } catch (err) {
       alert(err.message ?? 'No se pudo registrar la nota.');
     } finally { setSubmitting(false); }
@@ -184,7 +186,7 @@ export default function AtencionSolicitud() {
           const ev = await subirEvidencia(solicitud.id, f);
           setEvidencias(prev => [...prev, ev]);
         }
-        setMensajeExito(`Evidencia "${f.name}" adjuntada.`);
+        toast.success(`Evidencia "${f.name}" adjuntada.`);
       } catch (err) {
         setArchivoError(err.message ?? `Error al subir "${f.name}".`);
       }
@@ -217,7 +219,7 @@ export default function AtencionSolicitud() {
         const nuevo = await addSeguimiento(solicitud.id, `Solución técnica registrada: ${solucionTexto.trim()}`);
         setSeguimientos(prev => [...prev, nuevo]);
       }
-      setMensajeExito('Solución registrada. La solicitud pasó a estado "Resuelta".');
+      toast.success('Solución registrada. La solicitud pasó a estado "Resuelta".');
     } catch (err) {
       alert(err.message ?? 'No se pudo marcar como resuelta.');
     } finally { setSubmitting(false); }
@@ -240,12 +242,6 @@ export default function AtencionSolicitud() {
           <p>Registrada el {solicitud.fecha || formatFechaVisual(solicitud.creadoEn)} · Responsable: {solicitud.responsable}</p>
         </div>
       </div>
-
-      {mensajeExito && (
-        <div className="message success" role="status" style={{ marginBottom: '16px' }}>
-          <Icon name="check" /><div><strong>{mensajeExito}</strong></div>
-        </div>
-      )}
 
       {noAsignadaAun && (
         <div className="message" role="status" style={{ marginBottom: '24px' }}>
