@@ -207,8 +207,8 @@ export default function RevisarCerrar() {
       {/* Datos del servicio y técnico */}
       <section className="panel info-panel" style={{ marginBottom: '20px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '8px' }}>
-          <div>
-            <span className="code" style={{ marginRight: '8px' }}>{solicitud.codigo}</span>
+          <div className="row wrap">
+            <span className="code">{solicitud.codigo}</span>
             <Badge texto={solicitud.estado} />
             {solicitud.prioridad && <Badge texto={solicitud.prioridad} />}
           </div>
@@ -270,7 +270,9 @@ export default function RevisarCerrar() {
               </div>
               <div>
                 <strong>{h.estadoOrigen} → {h.estadoDestino}</strong>
-                <p>{h.observacion || (h.cambiadoPor ? `Registrado por ${h.cambiadoPor}` : '')}</p>
+                {/* Actor y observación en líneas separadas; sin actor, solo la observación */}
+                {(h.actorNombre || h.cambiadoPor) && <p>Registrado por {h.actorNombre || h.cambiadoPor}</p>}
+                {h.observacion && <p>{h.observacion}</p>}
                 <small>{h.tiempo || h.cambiadoEn || ''}</small>
               </div>
             </div>

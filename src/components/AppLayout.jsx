@@ -80,7 +80,7 @@ export default function AppLayout() {
           <Outlet />
         </main>
       </div>
-      <BottomNav items={items} logout={logout} />
+      <BottomNav items={items} />
     </div>
   );
 }

@@ -184,7 +184,7 @@ export default function BandejaSolicitudes() {
             <label className="field">
               <span className="field-label">Categoría</span>
               <span className="select-wrap">
-                <select value={categoriaId} onChange={(e) => { setCategoriaId(e.target.value); setPage(0); }}>
+                <select aria-label="Categoría" value={categoriaId} onChange={(e) => { setCategoriaId(e.target.value); setPage(0); }}>
                   <option value="">Todas las categorías</option>
                   {categorias.map(c => <option key={c.id} value={String(c.id)}>{c.nombre}</option>)}
                 </select>
@@ -200,14 +200,14 @@ export default function BandejaSolicitudes() {
               value={prioridadId}
               onChange={(v) => { setPrioridadId(v); setPage(0); }}
               options={['Alta', 'Media', 'Baja']}
-              placeholder="Todas"
+              placeholder="Todas las prioridades"
             />
           ) : (
             <label className="field">
               <span className="field-label">Prioridad</span>
               <span className="select-wrap">
-                <select value={prioridadId} onChange={(e) => { setPrioridadId(e.target.value); setPage(0); }}>
-                  <option value="">Todas</option>
+                <select aria-label="Prioridad" value={prioridadId} onChange={(e) => { setPrioridadId(e.target.value); setPage(0); }}>
+                  <option value="">Todas las prioridades</option>
                   {prioridades.map(p => <option key={p.id} value={String(p.id)}>{p.nombre}</option>)}
                 </select>
                 <Icon name="down" size={16} />

@@ -192,7 +192,7 @@
 
   /* Por encima del BottomNav cuando está presente */
   body:has(.bottom-nav) .aviso-servidor {
-    bottom: calc(76px + env(safe-area-inset-bottom));
+    bottom: calc(var(--bottom-nav-altura) + 12px + env(safe-area-inset-bottom));
   }
 }
 

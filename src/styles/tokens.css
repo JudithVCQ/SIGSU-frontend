@@ -95,6 +95,8 @@
   --sidebar: 256px;
   --sidebar-contraido: 76px;
   --topbar: 64px;
+  /* Barra inferior móvil sin el safe-area: borde 1 + padding 6 + ítem 52 + padding 6 */
+  --bottom-nav-altura: 65px;
 
   /* ============================================================
      Alias de compatibilidad (nombres antiguos → valores nuevos).

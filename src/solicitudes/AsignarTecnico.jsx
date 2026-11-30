@@ -8,6 +8,7 @@ import {
   cambiarEstado,
 } from '../services/solicitudes.js';
 import { getTecnicos } from '../services/usuarios.js';
+import { getAreas } from '../services/catalogos.js';
 import { getDashboard } from '../services/dashboard.js';
 import { getErrorMessage } from '../services/apiClient.js';
 import { mensajeBackend } from './mensajeBackend';
@@ -44,6 +45,10 @@ export default function AsignarTecnico() {
   const [errCarga,        setErrCarga]        = useState('');
   const [modalOpen,       setModalOpen]       = useState(false);
   const [successInfo,     setSuccessInfo]     = useState(null);
+  // Técnicos de otras áreas: se cargan a pedido si el área no tiene técnicos
+  const [otrasAreas,      setOtrasAreas]      = useState(false);
+  const [areasMap,        setAreasMap]        = useState({}); // { [areaId]: nombre }
+  const [errOtrasAreas,   setErrOtrasAreas]   = useState('');
 
   // Cargar datos según si hay :id o si es bandeja general /supervisor/asignacion
   const cargar = useCallback(() => {
@@ -96,6 +101,8 @@ export default function AsignarTecnico() {
   // Cargar técnicos y cargas cuando se tenga una solicitud seleccionada
   useEffect(() => {
     if (!solicitud) return;
+    setOtrasAreas(false);
+    setErrOtrasAreas('');
 
     // Regla RN-004: Debe tener área y categoría antes de buscar técnicos
     const faltaClasificacion = !solicitud.areaId || !solicitud.categoriaId;
@@ -142,6 +149,41 @@ export default function AsignarTecnico() {
       })
       .finally(() => setLoadingTecnicos(false));
   }, [solicitud]);
+
+  // Sin técnicos en el área: carga todos los técnicos activos (sin areaId) con su área
+  const verTecnicosOtrasAreas = async () => {
+    setLoadingTecnicos(true);
+    setErrOtrasAreas('');
+    setSelectedTecnicoId('');
+    try {
+      let todos;
+      let areas;
+      if (USE_MOCKS) {
+        todos = [
+          { id: 101, nombre: 'Diego Morales', correo: 'diego.morales@universidad.edu', areaId: 1, activo: true },
+          { id: 102, nombre: 'Laura Díaz',    correo: 'laura.diaz@universidad.edu',    areaId: 2, activo: true },
+          { id: 103, nombre: 'Carlos Peña',   correo: 'carlos.pena@universidad.edu',   areaId: 2, activo: true },
+        ];
+        areas = [
+          { id: 1, nombre: 'Tecnologías de la Información' },
+          { id: 2, nombre: 'Servicios Generales y Mantenimiento' },
+        ];
+      } else {
+        // El catálogo de áreas solo sirve para mostrar el nombre: si falla, no bloquea
+        [todos, areas] = await Promise.all([getTecnicos(), getAreas().catch(() => [])]);
+      }
+      setAreasMap(Object.fromEntries((areas || []).map((a) => [String(a.id), a.nombre])));
+      setTecnicos((todos || []).filter((t) => t.activo !== false));
+      setOtrasAreas(true);
+    } catch (err) {
+      setErrOtrasAreas(`No pudimos cargar los técnicos de otras áreas: ${getErrorMessage(err)}`);
+    } finally {
+      setLoadingTecnicos(false);
+    }
+  };
+
+  const nombreArea = (areaId) =>
+    (areaId != null && areasMap[String(areaId)]) || 'Sin área asignada';
 
   // Manejo de confirmación de asignación
   const handleConfirmAsignar = async () => {
@@ -388,8 +430,8 @@ export default function AsignarTecnico() {
       {/* Resumen de la solicitud */}
       <section className="panel info-panel" style={{ marginBottom: '24px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '8px' }}>
-          <div>
-            <span className="code" style={{ marginRight: '8px' }}>{solicitud?.codigo}</span>
+          <div className="row wrap">
+            <span className="code">{solicitud?.codigo}</span>
             <Badge texto={solicitud?.estado} />
             {solicitud?.prioridad && <Badge texto={solicitud?.prioridad} />}
           </div>
@@ -464,20 +506,38 @@ export default function AsignarTecnico() {
         <section className="panel" style={{ padding: '24px' }}>
           <div className="panel-head" style={{ marginBottom: '16px' }}>
             <div>
-              <h2 style={{ fontSize: '16px', margin: 0 }}>Técnicos disponibles en {solicitud.area}</h2>
+              <h2 style={{ fontSize: '16px', margin: 0 }}>
+                {otrasAreas ? 'Técnicos activos de todas las áreas' : `Técnicos disponibles en ${solicitud.area}`}
+              </h2>
               <p style={{ fontSize: '12px', color: 'var(--muted)', margin: '4px 0 0 0' }}>
-                Selecciona al técnico que asumirá la orden de trabajo.
+                {otrasAreas
+                  ? `El área de la solicitud (${solicitud.area}) no tiene técnicos activos. Se indica el área de cada técnico.`
+                  : 'Selecciona al técnico que asumirá la orden de trabajo.'}
               </p>
             </div>
           </div>
+
+          {errOtrasAreas && (
+            <div className="message error" role="alert" style={{ marginBottom: '12px' }}>
+              <Icon name="alert" />
+              <div><p style={{ margin: 0 }}>{errOtrasAreas}</p></div>
+            </div>
+          )}
 
           {loadingTecnicos ? (
             <SkeletonFilas filas={3} columnas={2} />
           ) : tecnicos.length === 0 ? (
             <EmptyState
               icon="users"
-              title="No se encontraron técnicos activos en esta área"
-              text="Pide al administrador que revise los usuarios del área."
+              title={otrasAreas ? 'No hay técnicos activos en ninguna área' : 'No se encontraron técnicos activos en esta área'}
+              text={otrasAreas
+                ? 'Pide al administrador que registre o active técnicos.'
+                : 'Puedes ver los técnicos de otras áreas o pedir al administrador que revise los usuarios del área.'}
+              action={otrasAreas ? null : (
+                <Button variant="secondary" onClick={verTecnicosOtrasAreas}>
+                  Ver técnicos de otras áreas
+                </Button>
+              )}
               compact
             />
           ) : (
@@ -514,6 +574,11 @@ export default function AsignarTecnico() {
                           {t.nombre}
                         </strong>
                         <small style={{ color: 'var(--muted)' }}>{t.correo}</small>
+                        {otrasAreas && (
+                          <small style={{ display: 'block', color: 'var(--muted)' }}>
+                            Área: {nombreArea(t.areaId)}
+                          </small>
+                        )}
                       </div>
                     </div>
 

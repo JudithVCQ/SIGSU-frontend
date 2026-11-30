@@ -307,8 +307,8 @@ export default function ClasificarSolicitud() {
       {/* Resumen de la solicitud a clasificar */}
       <section className="panel info-panel" style={{ marginBottom: '24px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '8px' }}>
-          <div>
-            <span className="code" style={{ marginRight: '8px' }}>{solicitud?.codigo}</span>
+          <div className="row wrap">
+            <span className="code">{solicitud?.codigo}</span>
             <Badge texto={solicitud?.estado} />
           </div>
           <small className="muted-note">
@@ -489,7 +489,7 @@ export default function ClasificarSolicitud() {
                   <span>2</span>
                   <div>
                     <h2>Prioridad y plazo</h2>
-                    <p>Establece la urgencia y la fecha límite de atención.</p>
+                    <p>Establece la urgencia; el plazo se calcula según la política de plazos.</p>
                   </div>
                 </div>
 

@@ -163,3 +163,35 @@ describe('AsignarTecnico: estado tras asignar', () => {
     expect(screen.getByText(/Estado actual:/).parentElement).toHaveTextContent('Estado actual: Asignada');
   });
 });
+
+describe('AsignarTecnico: área sin técnicos', () => {
+  it('ofrece "Ver técnicos de otras áreas", carga los activos sin areaId y muestra el área de cada uno', async () => {
+    const s = await modoApi();
+    vi.spyOn(s.solicitudes, 'getSolicitudAny').mockResolvedValue(conEstado('EN_EVALUACION', 'En evaluación'));
+    vi.spyOn(s.dashboard, 'getDashboard').mockResolvedValue({ porResponsable: [] });
+    vi.spyOn(s.catalogos, 'getAreas').mockResolvedValue([{ id: 1, nombre: 'TI' }, { id: 2, nombre: 'Mantenimiento' }]);
+    const getTecnicos = vi.spyOn(s.usuarios, 'getTecnicos').mockImplementation(async (areaId) => (
+      areaId
+        ? []
+        : [
+          { id: 9, nombre: 'Diego Morales', correo: 'diego@u.edu', areaId: 2, activo: true },
+          { id: 10, nombre: 'Inactivo Pérez', correo: 'ina@u.edu', areaId: 2, activo: false },
+          { id: 11, nombre: 'Sin Área', correo: 'sa@u.edu', areaId: null, activo: true },
+        ]
+    ));
+    const { default: AsignarTecnico } = await import('../solicitudes/AsignarTecnico.jsx');
+    renderEn('/supervisor/solicitudes/7/asignar', '/supervisor/solicitudes/:id/asignar', AsignarTecnico);
+
+    expect(await screen.findByText('No se encontraron técnicos activos en esta área')).toBeInTheDocument();
+    expect(getTecnicos).toHaveBeenCalledWith(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ver técnicos de otras áreas' }));
+
+    expect(await screen.findByText('Diego Morales')).toBeInTheDocument();
+    expect(getTecnicos).toHaveBeenLastCalledWith();
+    expect(screen.getByText('Área: Mantenimiento')).toBeInTheDocument();
+    expect(screen.getByText('Área: Sin área asignada')).toBeInTheDocument();
+    expect(screen.queryByText('Inactivo Pérez')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Técnicos activos de todas las áreas' })).toBeInTheDocument();
+  });
+});
