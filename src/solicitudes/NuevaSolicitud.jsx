@@ -9,6 +9,7 @@ import PageHead from '../components/PageHead';
 import Button from '../components/Button';
 import FormField from '../components/FormField';
 import Icon from '../components/Icon';
+import { useToast } from '../components/Toast';
 import './solicitudes.css';
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
@@ -28,6 +29,7 @@ export default function NuevaSolicitud() {
   const navigate     = useNavigate();
   const fileInputRef = useRef(null);
   const { user }     = useAuth() ?? {};
+  const toast        = useToast();
   // RN-021: solicitud activa con el mismo título y ubicación ({ codigo, id })
   const [duplicado, setDuplicado] = useState(null);
 
@@ -110,6 +112,7 @@ export default function NuevaSolicitud() {
         evidencias: files.map(f => ({ nombre: f.name, tamano: `${(f.size / 1024 / 1024).toFixed(1)} MB` })),
       });
       setCreatedCode(nextCode);
+      toast.success(`Solicitud registrada correctamente. Código: ${nextCode}`);
       return;
     }
 
@@ -122,6 +125,7 @@ export default function NuevaSolicitud() {
 
       setSolicitudId(solicitud.id);
       setCreatedCode(solicitud.codigo);
+      toast.success(`Solicitud registrada correctamente. Código: ${solicitud.codigo}`);
 
       // Subir evidencias una a una; registrar las fallidas
       const failed = [];
@@ -202,11 +206,6 @@ export default function NuevaSolicitud() {
     return (
       <div className="narrow-page">
         <PageHead title="Registrar solicitud" text="Tu solicitud ya fue enviada al equipo de atención." />
-        <div className="message success" role="status">
-          <Icon name="check" />
-          <div><strong>Solicitud registrada correctamente. Código: {createdCode}</strong></div>
-        </div>
-
         {failedFiles.length > 0 && (
           <div className="message error" role="alert" style={{ marginTop: '12px' }}>
             <Icon name="alert" />

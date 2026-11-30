@@ -19,6 +19,7 @@ import ErrorState from '../components/ErrorState';
 import EmptyState from '../components/EmptyState';
 import EvidenciasGaleria from '../components/EvidenciasGaleria';
 import ConfirmModal from '../components/ConfirmModal';
+import { useToast } from '../components/Toast';
 import './solicitudes.css';
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
@@ -38,6 +39,7 @@ export default function RevisarCerrar() {
   const [submitting,  setSubmitting]  = useState(false);
   const [errSubmit,   setErrSubmit]   = useState('');
   const [cerradaExito,setCerradaExito]= useState(false);
+  const toast = useToast();
 
   const cargar = useCallback(() => {
     setLoading(true);
@@ -89,6 +91,7 @@ export default function RevisarCerrar() {
       if (target) target.estado = 'Cerrada';
       setSolicitud((prev) => ({ ...prev, estado: 'Cerrada' }));
       setCerradaExito(true);
+      toast.success(`Solicitud ${solicitud.codigo} cerrada con éxito.`);
       setSubmitting(false);
       return;
     }
@@ -101,6 +104,7 @@ export default function RevisarCerrar() {
 
       setSolicitud(updated);
       setCerradaExito(true);
+      toast.success(`Solicitud ${updated?.codigo || solicitud.codigo} cerrada con éxito.`);
     } catch (err) {
       setErrSubmit(getErrorMessage(err, 'No se pudo cerrar la solicitud. Verifica permisos o estado.'));
     } finally {
@@ -175,25 +179,21 @@ export default function RevisarCerrar() {
         text="Verifica la solución técnica y evidencias antes de otorgar la conformidad formal."
       />
 
-      {/* Pantalla de éxito tras el cierre */}
+      {/* Tras el cierre: la confirmación va en un toast; aquí quedan el estado y los siguientes pasos */}
       {cerradaExito && (
-        <div className="message success" role="status" style={{ marginBottom: '24px' }}>
-          <Icon name="check" size={24} />
-          <div>
-            <strong style={{ fontSize: '15px' }}>Solicitud cerrada formalmente con éxito</strong>
-            <p style={{ margin: '6px 0 14px 0' }}>
-              La solicitud <strong>{solicitud.codigo}</strong> ha pasado a estado <strong>Cerrada</strong>. El historial queda archivado con conformidad de supervisión.
-            </p>
-            <div style={{ display: 'flex', gap: '10px' }}>
-              <Button onClick={() => navigate(`/solicitudes/${solicitud.codigo}`)}>
-                Ver detalle final
-              </Button>
-              <Button variant="secondary" onClick={() => navigate('/supervisor/solicitudes')}>
-                Ir a la bandeja
-              </Button>
-            </div>
+        <section className="panel" style={{ padding: '20px', marginBottom: '24px' }}>
+          <p style={{ margin: '0 0 14px 0' }}>
+            La solicitud <strong>{solicitud.codigo}</strong> está en estado <strong>Cerrada</strong>. El historial queda archivado con conformidad de supervisión.
+          </p>
+          <div className="row wrap">
+            <Button onClick={() => navigate(`/solicitudes/${solicitud.codigo}`)}>
+              Ver detalle final
+            </Button>
+            <Button variant="secondary" onClick={() => navigate('/supervisor/solicitudes')}>
+              Ir a la bandeja
+            </Button>
           </div>
-        </div>
+        </section>
       )}
 
       {/* Error al intentar cerrar */}

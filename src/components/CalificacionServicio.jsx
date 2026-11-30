@@ -16,6 +16,7 @@ import Button from './Button';
 import Icon from './Icon';
 import { SkeletonFilas } from './Skeleton';
 import ErrorState from './ErrorState';
+import { useToast } from './Toast';
 import { CALIFICACION } from '../config/constants';
 import {
   calificacionDisponible,
@@ -55,7 +56,7 @@ export default function CalificacionServicio({ solicitud, puedeCalificar = false
   const [comentario,   setComentario]   = useState('');
   const [enviando,     setEnviando]     = useState(false);
   const [errEnvio,     setErrEnvio]     = useState('');
-  const [recienEnviada, setRecienEnviada] = useState(false);
+  const toast = useToast();
 
   const cargar = useCallback(async () => {
     setLoading(true);
@@ -86,7 +87,7 @@ export default function CalificacionServicio({ solicitud, puedeCalificar = false
     try {
       const nueva = await calificarSolicitud(solicitud, datos);
       setCalificacion(nueva);
-      setRecienEnviada(true);
+      toast.success('¡Gracias por calificar el servicio!');
     } catch (err) {
       setErrEnvio(err?.message || 'No se pudo registrar la calificación.');
     } finally {
@@ -102,11 +103,6 @@ export default function CalificacionServicio({ solicitud, puedeCalificar = false
   } else if (calificacion) {
     contenido = (
       <div className="calificacion-lectura">
-        {recienEnviada && (
-          <div className="message success" role="status">
-            <Icon name="check" /><div><strong>¡Gracias por calificar el servicio!</strong></div>
-          </div>
-        )}
         <Estrellas puntaje={calificacion.puntaje} />
         {calificacion.comentario && <p className="calificacion-comentario">“{calificacion.comentario}”</p>}
         {calificacion.creadoEn && (

@@ -50,12 +50,16 @@ describe('NuevaSolicitud: aviso de duplicado', () => {
     else getSpy.mockResolvedValue(propias);
     const crearSpy = vi.spyOn(solicitudes, 'crearSolicitud').mockImplementation(crearImpl);
     const { default: NuevaSolicitud } = await import('../solicitudes/NuevaSolicitud');
+    // Tras resetModules, el provider debe salir del mismo módulo que usa la vista
+    const { ToastProvider } = await import('../components/Toast');
     render(
-      <MemoryRouter initialEntries={['/nueva']}>
-        <Routes>
-          <Route path="/nueva" element={<NuevaSolicitud />} />
-        </Routes>
-      </MemoryRouter>,
+      <ToastProvider>
+        <MemoryRouter initialEntries={['/nueva']}>
+          <Routes>
+            <Route path="/nueva" element={<NuevaSolicitud />} />
+          </Routes>
+        </MemoryRouter>
+      </ToastProvider>,
     );
     fireEvent.change(screen.getByLabelText(/^Título/), { target: { value: 'Proyector sin señal' } });
     fireEvent.change(screen.getByLabelText(/^Ubicación/), { target: { value: 'Aula 205' } });

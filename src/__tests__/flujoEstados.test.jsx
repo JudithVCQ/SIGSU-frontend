@@ -35,14 +35,18 @@ async function modoApi(rol = 'SUPERVISOR') {
   return { solicitudes, catalogos, usuarios, dashboard };
 }
 
-function renderEn(ruta, path, Componente) {
+async function renderEn(ruta, path, Componente) {
+  // Tras resetModules, el provider debe salir del mismo módulo que usa la vista
+  const { ToastProvider } = await import('../components/Toast');
   return render(
-    <MemoryRouter initialEntries={[ruta]}>
-      <Routes>
-        <Route path={path} element={<Componente />} />
-        <Route path="*" element={<div>otra ruta</div>} />
-      </Routes>
-    </MemoryRouter>,
+    <ToastProvider>
+      <MemoryRouter initialEntries={[ruta]}>
+        <Routes>
+          <Route path={path} element={<Componente />} />
+          <Route path="*" element={<div>otra ruta</div>} />
+        </Routes>
+      </MemoryRouter>
+    </ToastProvider>,
   );
 }
 
@@ -64,7 +68,7 @@ describe('ClasificarSolicitud: paso a EN_EVALUACION', () => {
     const clasificar = vi.spyOn(s.solicitudes, 'clasificarSolicitud').mockResolvedValue(trasClasificar);
     const cambiar = vi.spyOn(s.solicitudes, 'cambiarEstado').mockImplementation(cambiarEstadoImpl);
     const { default: ClasificarSolicitud } = await import('../solicitudes/ClasificarSolicitud.jsx');
-    renderEn('/supervisor/solicitudes/7/clasificar', '/supervisor/solicitudes/:id/clasificar', ClasificarSolicitud);
+    await renderEn('/supervisor/solicitudes/7/clasificar', '/supervisor/solicitudes/:id/clasificar', ClasificarSolicitud);
     fireEvent.click(await screen.findByRole('button', { name: /Guardar/ }));
     return { clasificar, cambiar };
   }
@@ -110,7 +114,7 @@ describe('ClasificarSolicitud: paso a EN_EVALUACION', () => {
       conEstado('EN_EVALUACION', 'En evaluación', { limiteResolucion: '2026-11-26T22:00:00Z' }),
     );
     const { default: ClasificarSolicitud } = await import('../solicitudes/ClasificarSolicitud.jsx');
-    renderEn('/supervisor/solicitudes/7/clasificar', '/supervisor/solicitudes/:id/clasificar', ClasificarSolicitud);
+    await renderEn('/supervisor/solicitudes/7/clasificar', '/supervisor/solicitudes/:id/clasificar', ClasificarSolicitud);
 
     // Vista previa calculada en el front, rotulada como estimación
     expect(await screen.findByText('Estimado; el sistema lo confirma al guardar')).toBeInTheDocument();
@@ -136,7 +140,7 @@ describe('AsignarTecnico: estado tras asignar', () => {
     vi.spyOn(s.usuarios, 'getTecnicos').mockResolvedValue([{ id: 9, nombre: 'Diego Morales', correo: 'diego@u.edu' }]);
     vi.spyOn(s.dashboard, 'getDashboard').mockResolvedValue({ porResponsable: [] });
     const { default: AsignarTecnico } = await import('../solicitudes/AsignarTecnico.jsx');
-    renderEn('/supervisor/solicitudes/7/asignar', '/supervisor/solicitudes/:id/asignar', AsignarTecnico);
+    await renderEn('/supervisor/solicitudes/7/asignar', '/supervisor/solicitudes/:id/asignar', AsignarTecnico);
 
     fireEvent.click(await screen.findByRole('radio'));
     fireEvent.click(screen.getByRole('button', { name: 'Asignar técnico' }));
@@ -180,7 +184,7 @@ describe('AsignarTecnico: área sin técnicos', () => {
         ]
     ));
     const { default: AsignarTecnico } = await import('../solicitudes/AsignarTecnico.jsx');
-    renderEn('/supervisor/solicitudes/7/asignar', '/supervisor/solicitudes/:id/asignar', AsignarTecnico);
+    await renderEn('/supervisor/solicitudes/7/asignar', '/supervisor/solicitudes/:id/asignar', AsignarTecnico);
 
     expect(await screen.findByText('No se encontraron técnicos activos en esta área')).toBeInTheDocument();
     expect(getTecnicos).toHaveBeenCalledWith(1);

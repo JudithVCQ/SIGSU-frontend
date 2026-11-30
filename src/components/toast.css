@@ -1,0 +1,127 @@
+/* ───────── Toasts (ToastProvider) ─────────
+   Fijos sobre el contenido (no lo desplazan): arriba a la derecha desde 640px,
+   arriba al centro en móvil. Por encima de modales (1100) y del aviso de servidor. */
+.toast-region {
+  position: fixed;
+  top: calc(16px + env(safe-area-inset-top));
+  right: 16px;
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  width: min(400px, calc(100vw - 32px));
+  pointer-events: none; /* la región no bloquea clics; cada toast sí */
+}
+
+.toast {
+  pointer-events: auto;
+  box-sizing: border-box;
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 6px 6px 6px 14px;
+  border: 1px solid var(--borde);
+  border-left-width: 4px;
+  border-radius: var(--radius);
+  background: var(--superficie);
+  color: var(--texto);
+  font-size: 14px;
+  /* Flota sobre el contenido: misma sombra que el aviso de servidor */
+  box-shadow: 0 6px 24px var(--overlay);
+}
+
+.toast-success {
+  border-left-color: var(--exito);
+}
+
+.toast-error {
+  border-color: var(--peligro-borde);
+  border-left-color: var(--peligro);
+  background: var(--peligro-fondo);
+}
+
+.toast-icono {
+  display: grid;
+  place-items: center;
+  flex: none;
+  height: 44px;
+}
+
+.toast-success .toast-icono { color: var(--exito); }
+.toast-error .toast-icono { color: var(--peligro); }
+
+.toast-mensaje {
+  flex: 1;
+  margin: 0;
+  padding: 12px 0;
+  line-height: 1.4;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.toast-cerrar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: var(--radio);
+  background: none;
+  color: var(--texto-secundario);
+  cursor: pointer;
+}
+
+.toast-cerrar:hover {
+  background: var(--superficie-alt);
+  color: var(--texto);
+}
+
+.toast-cerrar:focus-visible {
+  outline: 2px solid var(--primario);
+  outline-offset: 2px;
+}
+
+/* Animación corta: opacidad + desplazamiento. Sin animación si se pide menos movimiento. */
+@media (prefers-reduced-motion: no-preference) {
+  .toast {
+    animation: toast-entrada 0.18s ease-out;
+  }
+
+  .toast-saliendo {
+    opacity: 0;
+    transform: translateY(-6px);
+    transition: opacity 0.15s ease-in, transform 0.15s ease-in;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast-saliendo {
+    opacity: 0;
+  }
+}
+
+@keyframes toast-entrada {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Móvil: arriba al centro */
+@media (max-width: 639px) {
+  .toast-region {
+    right: auto;
+    left: 50%;
+    transform: translateX(-50%);
+    align-items: stretch;
+    width: calc(100vw - 24px);
+    max-width: 400px;
+  }
+}

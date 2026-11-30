@@ -18,6 +18,7 @@ import Badge from '../components/Badge';
 import Icon from '../components/Icon';
 import { SkeletonDetalle } from '../components/Skeleton';
 import ErrorState from '../components/ErrorState';
+import { useToast } from '../components/Toast';
 import SolicitudesSolicitantePanel from '../components/SolicitudesSolicitantePanel';
 import './solicitudes.css';
 
@@ -42,7 +43,14 @@ export default function ClasificarSolicitud() {
   const [submitting, setSubmitting] = useState(false);
   const [errLoad, setErrLoad] = useState('');
   const [errSubmit, setErrSubmit] = useState('');
-  const [successInfo, setSuccessInfo] = useState(null); // { message, estado, estadoApi }
+  const [successInfo, setSuccessInfo] = useState(null); // { message, estado, estadoApi, limiteResolucion, aviso }
+  const toast = useToast();
+  // Guarda el resultado y avisa: éxito (se cierra solo) o, si el estado no cambió, error
+  const mostrarResultado = (info) => {
+    setSuccessInfo(info);
+    if (info.aviso) toast.error(info.aviso);
+    else toast.success(info.message);
+  };
   const [tried, setTried] = useState(false);
 
   // Carga inicial de solicitud y catálogos
@@ -220,7 +228,7 @@ export default function ClasificarSolicitud() {
         limiteResolucion,
       }));
 
-      setSuccessInfo({
+      mostrarResultado({
         message: yaClasificada ? 'Clasificación actualizada correctamente.' : 'Solicitud clasificada correctamente.',
         estado: 'En evaluación',
         estadoApi: 'EN_EVALUACION',
@@ -252,7 +260,7 @@ export default function ClasificarSolicitud() {
       }
 
       if (actual) setSolicitud(actual);
-      setSuccessInfo({
+      mostrarResultado({
         message: yaClasificada ? 'Clasificación actualizada con éxito.' : 'Solicitud clasificada con éxito.',
         estado: actual?.estado ?? 'Desconocido',
         estadoApi: actual?.estadoApi ?? '',
@@ -387,17 +395,11 @@ export default function ClasificarSolicitud() {
             </div>
           )}
 
-          {/* Mensaje de éxito tras clasificar */}
+          {/* Resultado tras clasificar: el aviso va en un toast; aquí quedan el estado y los siguientes pasos */}
           {successInfo && (
-            <div
-              className={`message ${successInfo.aviso ? 'error' : 'success'}`}
-              role={successInfo.aviso ? 'alert' : 'status'}
-              style={{ marginBottom: '20px' }}
-            >
-              <Icon name={successInfo.aviso ? 'alert' : 'check'} />
-              <div style={{ flex: 1 }}>
-                <strong>{successInfo.aviso || successInfo.message}</strong>
-                <p style={{ margin: '4px 0 0 0' }}>
+            <section className="panel" style={{ padding: '20px', marginBottom: '20px' }}>
+              <div>
+                <p style={{ margin: 0 }}>
                   Estado actual: <strong>{successInfo.estado}</strong>
                   {successInfo.estadoApi && <> ({successInfo.estadoApi})</>}.
                 </p>
@@ -422,7 +424,7 @@ export default function ClasificarSolicitud() {
                   </Button>
                 </div>
               </div>
-            </div>
+            </section>
           )}
 
           {/* Formulario de clasificación / edición */}

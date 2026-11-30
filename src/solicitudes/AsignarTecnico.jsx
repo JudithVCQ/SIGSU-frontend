@@ -22,6 +22,7 @@ import { SkeletonFilas, SkeletonDetalle } from '../components/Skeleton';
 import EmptyState from '../components/EmptyState';
 import ErrorState from '../components/ErrorState';
 import ConfirmModal from '../components/ConfirmModal';
+import { useToast } from '../components/Toast';
 import './solicitudes.css';
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
@@ -45,6 +46,13 @@ export default function AsignarTecnico() {
   const [errCarga,        setErrCarga]        = useState('');
   const [modalOpen,       setModalOpen]       = useState(false);
   const [successInfo,     setSuccessInfo]     = useState(null);
+  const toast = useToast();
+  // Guarda el resultado y avisa: éxito (se cierra solo) o, si el estado no cambió, error
+  const mostrarResultado = (info) => {
+    setSuccessInfo(info);
+    if (info.aviso) toast.error(info.aviso);
+    else toast.success(info.message);
+  };
   // Técnicos de otras áreas: se cargan a pedido si el área no tiene técnicos
   const [otrasAreas,      setOtrasAreas]      = useState(false);
   const [areasMap,        setAreasMap]        = useState({}); // { [areaId]: nombre }
@@ -205,7 +213,7 @@ export default function AsignarTecnico() {
         responsable: tecnicoObj?.nombre || 'Técnico asignado',
         estado: 'Asignada',
       }));
-      setSuccessInfo({
+      mostrarResultado({
         message: `Solicitud asignada exitosamente a ${tecnicoObj?.nombre || 'el técnico seleccionado'}.`,
         estado: 'Asignada',
         tecnicoNombre: tecnicoObj?.nombre,
@@ -240,7 +248,7 @@ export default function AsignarTecnico() {
       }
 
       if (actual) setSolicitud(actual);
-      setSuccessInfo({
+      mostrarResultado({
         message: `Técnico asignado con éxito a la solicitud ${solicitud.codigo}.`,
         estado: actual?.estado ?? 'Desconocido',
         tecnicoNombre: tecnicoObj?.nombre || 'Técnico',
@@ -457,20 +465,14 @@ export default function AsignarTecnico() {
         </div>
       )}
 
-      {/* Pantalla de Éxito */}
+      {/* Resultado tras asignar: el aviso va en un toast; aquí quedan el estado y los siguientes pasos */}
       {successInfo && (
-        <div
-          className={`message ${successInfo.aviso ? 'error' : 'success'}`}
-          role={successInfo.aviso ? 'alert' : 'status'}
-          style={{ marginBottom: '20px' }}
-        >
-          <Icon name={successInfo.aviso ? 'alert' : 'check'} />
-          <div style={{ flex: 1 }}>
-            <strong>{successInfo.aviso || successInfo.message}</strong>
-            <p style={{ margin: '4px 0 0 0' }}>
+        <section className="panel" style={{ padding: '20px', marginBottom: '20px' }}>
+          <div>
+            <p style={{ margin: 0 }}>
               Estado actual: <strong>{successInfo.estado}</strong> · Responsable: <strong>{successInfo.tecnicoNombre}</strong>
             </p>
-            <div style={{ marginTop: '12px', display: 'flex', gap: '10px' }}>
+            <div style={{ marginTop: '12px', display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
               <Button onClick={() => navigate(`/solicitudes/${solicitud?.codigo}`)}>
                 Ver detalle de solicitud
               </Button>
@@ -479,7 +481,7 @@ export default function AsignarTecnico() {
               </Button>
             </div>
           </div>
-        </div>
+        </section>
       )}
 
       {/* BLOQUEO POR REGLA RN-004: Falta clasificar */}

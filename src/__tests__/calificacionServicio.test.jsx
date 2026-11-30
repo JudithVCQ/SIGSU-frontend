@@ -5,6 +5,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import * as calificacionesService from '../services/calificaciones.js';
 import { resetCalificacionesMock } from '../mocks/calificaciones.js';
 import CalificacionServicio from '../components/CalificacionServicio';
+import { ToastProvider } from '../components/Toast';
 
 const sinCalificar = { codigo: 'SIG-00118', estadoApi: 'RESUELTA', estado: 'Resuelta' };
 const calificada   = { codigo: 'SIG-00115', estadoApi: 'RESUELTA', estado: 'Resuelta' }; // semilla: 5
@@ -21,7 +22,7 @@ describe('CalificacionServicio', () => {
   });
 
   it('el solicitante califica: botón deshabilitado sin puntaje y solo lectura tras enviar', async () => {
-    render(<CalificacionServicio solicitud={sinCalificar} puedeCalificar />);
+    render(<ToastProvider><CalificacionServicio solicitud={sinCalificar} puedeCalificar /></ToastProvider>);
 
     const enviar = await screen.findByRole('button', { name: 'Enviar calificación' });
     expect(enviar).toBeDisabled();
@@ -34,7 +35,8 @@ describe('CalificacionServicio', () => {
 
     fireEvent.click(enviar);
 
-    expect(await screen.findByText('¡Gracias por calificar el servicio!')).toBeInTheDocument();
+    // La confirmación es un toast de éxito
+    expect(await screen.findByRole('status')).toHaveTextContent('¡Gracias por calificar el servicio!');
     expect(screen.getByRole('img', { name: '4 de 5' })).toBeInTheDocument();
     expect(screen.getByText('“Muy amables”')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Enviar calificación' })).not.toBeInTheDocument();
