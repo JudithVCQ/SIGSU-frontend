@@ -163,14 +163,23 @@ export function mapSolicitud(s, { prioridades = [] } = {}) {
 // Seguimiento (comentario/nota de avance)
 // ---------------------------------------------------------------------------
 
+/**
+ * SeguimientoResponse: { id, tipo, contenido, autorId, autorNombre, creadoEn }.
+ * `creadoPorId` / `creadoPorNombre` (nombres antiguos) solo como respaldo.
+ */
 export function mapSeguimiento(s) {
   if (!s) return null;
+  const autorId     = s.autorId ?? s.creadoPorId ?? null;
+  const autorNombre = s.autorNombre ?? s.creadoPorNombre ?? '';
   return {
     id:           s.id,
     tipo:         s.tipo ?? 'COMENTARIO',
     texto:        s.contenido ?? '',
-    nombre:       s.creadoPorNombre ?? 'Usuario',
-    creadoPorId:  s.creadoPorId ?? null,
+    autorId,
+    autorNombre,
+    // Alias usados por los componentes
+    nombre:       autorNombre || 'Usuario',
+    creadoPorId:  autorId,
     rol:          '',           // el backend no devuelve el rol en SeguimientoResponse
     tiempo:       s.creadoEn ? formatFechaVisual(s.creadoEn, true) : 'Ahora',
     creadoEn:     parseFechaBackend(s.creadoEn),
@@ -189,11 +198,18 @@ export function formatTamano(bytes) {
   return `${(kb / 1024).toFixed(1)} MB`;
 }
 
+/**
+ * EvidenciaResponse: { id, solicitudId, seguimientoId, nombreArchivo, tipoMime, tamanoBytes,
+ * archivoUrl, autorId, autorNombre, creadoEn }.
+ * `cargadoPorId` / `cargadoPorNombre` (nombres antiguos) solo como respaldo.
+ */
 export function mapEvidencia(e) {
   if (!e) return null;
   const nombreArchivo = e.nombreArchivo ?? 'archivo';
   const archivoUrl    = e.archivoUrl ?? null;
   const tamanoBytes   = typeof e.tamanoBytes === 'number' ? e.tamanoBytes : null;
+  const autorId       = e.autorId ?? e.cargadoPorId ?? null;
+  const autorNombre   = e.autorNombre ?? e.cargadoPorNombre ?? '';
   return {
     id:            e.id,
     solicitudId:   e.solicitudId ?? null,
@@ -207,9 +223,11 @@ export function mapEvidencia(e) {
     url:           archivoUrl,
     tamano:        formatTamano(tamanoBytes),
     seguimientoId: e.seguimientoId ?? null,
-    cargadoPorId: e.cargadoPorId ?? null,
-    cargadoPor:   e.cargadoPorNombre ?? '',
-    creadoEn:     parseFechaBackend(e.creadoEn),
+    autorId,
+    autorNombre,
+    cargadoPorId:  autorId,
+    cargadoPor:    autorNombre,
+    creadoEn:      parseFechaBackend(e.creadoEn),
   };
 }
 
@@ -217,14 +235,24 @@ export function mapEvidencia(e) {
 // Historial de estados
 // ---------------------------------------------------------------------------
 
+/**
+ * HistorialEstadoResponse: { id, estadoOrigen, estadoDestino, actorId, actorNombre,
+ * cambiadoEn, observacion }.
+ * `cambiadoPorId` / `cambiadoPorNombre` (nombres antiguos) solo como respaldo.
+ */
 export function mapHistorialItem(h) {
   if (!h) return null;
+  const actorId     = h.actorId ?? h.cambiadoPorId ?? null;
+  const actorNombre = h.actorNombre ?? h.cambiadoPorNombre ?? '';
   return {
     id:             h.id,
     estadoOrigen:   ESTADO_API_TO_UI[h.estadoOrigen] ?? h.estadoOrigen ?? '',
     estadoDestino:  ESTADO_API_TO_UI[h.estadoDestino] ?? h.estadoDestino ?? '',
-    cambiadoPor:    h.cambiadoPorNombre ?? '',
-    cambiadoPorId:  h.cambiadoPorId ?? null,
+    actorId,
+    actorNombre,
+    // Alias usados por los componentes
+    cambiadoPor:    actorNombre,
+    cambiadoPorId:  actorId,
     observacion:    h.observacion ?? '',
     tiempo:         h.cambiadoEn ? formatFechaVisual(h.cambiadoEn, true) : '',
     cambiadoEn:     parseFechaBackend(h.cambiadoEn),
@@ -266,16 +294,26 @@ export function mapCatalogo(c) {
 // Asignación
 // ---------------------------------------------------------------------------
 
+/**
+ * AsignacionResponse: { id, solicitudId, solicitudCodigo, tecnicoId, tecnicoNombre,
+ * supervisorId, supervisorNombre, asignadaEn, finalizadaEn }.
+ * `asignadoPorId` / `asignadoPorNombre` (nombres antiguos) solo como respaldo.
+ */
 export function mapAsignacion(a) {
   if (!a) return null;
+  const supervisorId     = a.supervisorId ?? a.asignadoPorId ?? null;
+  const supervisorNombre = a.supervisorNombre ?? a.asignadoPorNombre ?? '';
   return {
     id:              a.id,
     solicitudId:     a.solicitudId,
     solicitudCodigo: a.solicitudCodigo ?? '',
     tecnicoId:       a.tecnicoId,
     tecnico:         a.tecnicoNombre ?? '',
-    asignadoPorId:   a.asignadoPorId ?? null,
-    asignadoPor:     a.asignadoPorNombre ?? '',
+    supervisorId,
+    supervisorNombre,
+    // Alias usados por los componentes
+    asignadoPorId:   supervisorId,
+    asignadoPor:     supervisorNombre,
     asignadaEn:      parseFechaBackend(a.asignadaEn),
     finalizadaEn:    parseFechaBackend(a.finalizadaEn),
   };

@@ -90,6 +90,41 @@ describe('mappers.js', () => {
     });
   });
 
+  describe('autores según el contrato (con respaldo a los nombres antiguos)', () => {
+    it('mapSeguimiento lee autorId / autorNombre', () => {
+      const m = mapSeguimiento({ id: 1, tipo: 'ACCION', contenido: 'Cambio de cable', autorId: 9, autorNombre: 'Diego Morales', creadoEn: '2026-11-13T23:36:09' });
+      expect(m).toMatchObject({ autorId: 9, autorNombre: 'Diego Morales', nombre: 'Diego Morales', creadoPorId: 9, tipo: 'ACCION', texto: 'Cambio de cable' });
+    });
+
+    it('mapSeguimiento: creadoPorId / creadoPorNombre como respaldo; "Usuario" si no hay autor', () => {
+      expect(mapSeguimiento({ id: 2, creadoPorId: 4, creadoPorNombre: 'Ana' })).toMatchObject({ autorId: 4, nombre: 'Ana', creadoPorId: 4 });
+      expect(mapSeguimiento({ id: 3, autorNombre: 'Nuevo', creadoPorNombre: 'Viejo' }).nombre).toBe('Nuevo');
+      expect(mapSeguimiento({ id: 4 })).toMatchObject({ autorId: null, autorNombre: '', nombre: 'Usuario' });
+    });
+
+    it('mapHistorialItem lee actorId / actorNombre', () => {
+      const m = mapHistorialItem({ id: 1, estadoOrigen: 'ASIGNADA', estadoDestino: 'EN_ATENCION', actorId: 9, actorNombre: 'Diego Morales' });
+      expect(m).toMatchObject({ actorId: 9, actorNombre: 'Diego Morales', cambiadoPor: 'Diego Morales', cambiadoPorId: 9, estadoDestino: 'En atención' });
+    });
+
+    it('mapHistorialItem: cambiadoPorId / cambiadoPorNombre como respaldo', () => {
+      expect(mapHistorialItem({ id: 2, cambiadoPorId: 3, cambiadoPorNombre: 'Ana' })).toMatchObject({ actorId: 3, cambiadoPor: 'Ana' });
+      expect(mapHistorialItem({ id: 3, actorNombre: 'Nuevo', cambiadoPorNombre: 'Viejo' }).cambiadoPor).toBe('Nuevo');
+      expect(mapHistorialItem({ id: 4 })).toMatchObject({ actorId: null, cambiadoPor: '' });
+    });
+
+    it('mapAsignacion lee supervisorId / supervisorNombre', () => {
+      const m = mapAsignacion({ id: 1, solicitudId: 7, tecnicoId: 9, tecnicoNombre: 'Diego Morales', supervisorId: 2, supervisorNombre: 'Ana Supervisora' });
+      expect(m).toMatchObject({ supervisorId: 2, supervisorNombre: 'Ana Supervisora', asignadoPorId: 2, asignadoPor: 'Ana Supervisora', tecnico: 'Diego Morales' });
+    });
+
+    it('mapAsignacion: asignadoPorId / asignadoPorNombre como respaldo', () => {
+      expect(mapAsignacion({ id: 2, asignadoPorId: 3, asignadoPorNombre: 'Ana' })).toMatchObject({ supervisorId: 3, asignadoPor: 'Ana' });
+      expect(mapAsignacion({ id: 3, supervisorNombre: 'Nuevo', asignadoPorNombre: 'Viejo' }).asignadoPor).toBe('Nuevo');
+      expect(mapAsignacion({ id: 4 })).toMatchObject({ supervisorId: null, asignadoPor: '' });
+    });
+  });
+
   describe('Mapeo de los 6 estados del backend', () => {
     const estadosBackend = [
       { api: 'REGISTRADA',    ui: 'Registrada' },
@@ -195,8 +230,8 @@ describe('mappers.js', () => {
       tipoMime: 'image/jpeg',
       tamanoBytes: 1887436,
       archivoUrl: 'https://res.cloudinary.com/demo/image/upload/v1/solicitud_11_abc.jpg',
-      cargadoPorId: 5,
-      cargadoPorNombre: 'Camila Rojas',
+      autorId: 5,
+      autorNombre: 'Camila Rojas',
       creadoEn: '2026-11-13T23:36:09',
     };
 
@@ -213,8 +248,18 @@ describe('mappers.js', () => {
         url: raw.archivoUrl,
         nombre: 'proyector.jpg',
         tamano: '1.8 MB',
+        autorId: 5,
+        autorNombre: 'Camila Rojas',
+        cargadoPorId: 5,
         cargadoPor: 'Camila Rojas',
       });
+    });
+
+    it('usa cargadoPorId / cargadoPorNombre solo como respaldo', () => {
+      const antiguo = mapEvidencia({ id: 32, cargadoPorId: 6, cargadoPorNombre: 'Luis Torres' });
+      expect(antiguo).toMatchObject({ autorId: 6, autorNombre: 'Luis Torres', cargadoPor: 'Luis Torres' });
+      const ambos = mapEvidencia({ ...raw, cargadoPorId: 6, cargadoPorNombre: 'Luis Torres' });
+      expect(ambos).toMatchObject({ autorId: 5, autorNombre: 'Camila Rojas', cargadoPor: 'Camila Rojas' });
     });
 
     it('convierte creadoEn como UTC', () => {

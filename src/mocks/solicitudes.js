@@ -26,6 +26,8 @@ function limiteEn(diasDesdeHoy) {
  * limiteRevision, limiteResolucion, tipoCierre, solicitudPrincipalId/Codigo,
  * calificacion y reaperturaPendiente. Los límites ausentes quedan en null para
  * que se use el cálculo local de respaldo.
+ * Comentarios y evidencias llevan también el autor con el nombre del contrato
+ * (autorNombre), igual que la salida de mapSeguimiento y mapEvidencia.
  */
 function conCamposContrato(s) {
   const cerrada = s.estadoApi === 'CERRADA' || s.estado === 'Cerrada';
@@ -39,7 +41,21 @@ function conCamposContrato(s) {
     calificacion:             null,
     reaperturaPendiente:      false,
     ...s,
+    comentarios: (s.comentarios ?? []).map(conAutorComentario),
+    evidencias:  (s.evidencias ?? []).map((e) => conAutorEvidencia(e, s.solicitante)),
   };
+}
+
+/** Comentario mock con autorNombre (SeguimientoResponse) además del alias `nombre`. */
+function conAutorComentario(c) {
+  const autorNombre = c.autorNombre ?? c.nombre ?? '';
+  return { autorId: null, ...c, autorNombre, nombre: c.nombre ?? autorNombre };
+}
+
+/** Evidencia mock con autorNombre (EvidenciaResponse); por defecto, quien registró la solicitud. */
+function conAutorEvidencia(e, solicitante) {
+  const autorNombre = e.autorNombre ?? e.cargadoPor ?? solicitante ?? '';
+  return { autorId: null, ...e, autorNombre, cargadoPor: e.cargadoPor ?? autorNombre };
 }
 
 const SOLICITUDES_BASE = [
@@ -372,7 +388,7 @@ export function addComentarioSolicitud(codigo, comentario) {
     if (s.codigo !== codigo) return s;
     return {
       ...s,
-      comentarios: [...(s.comentarios || []), comentario],
+      comentarios: [...(s.comentarios || []), conAutorComentario(comentario)],
     };
   });
   return inMemorySolicitudes.find((s) => s.codigo === codigo);
@@ -383,7 +399,7 @@ export function addEvidenciasSolicitud(codigo, nuevasEvidencias = []) {
     if (s.codigo !== codigo) return s;
     return {
       ...s,
-      evidencias: [...(s.evidencias || []), ...nuevasEvidencias],
+      evidencias: [...(s.evidencias || []), ...nuevasEvidencias.map((e) => conAutorEvidencia(e, null))],
     };
   });
   return inMemorySolicitudes.find((s) => s.codigo === codigo);
