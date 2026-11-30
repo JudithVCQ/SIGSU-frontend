@@ -1,6 +1,7 @@
-import { VIGENCIA } from './constants';
-
-const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
+/**
+ * vigencia.js — Utilidades de fecha para plazos (hora de Lima). El cálculo de plazos y
+ * de vencimiento está en utils/plazoSolicitud.js (limiteRevision / limiteResolucion).
+ */
 
 const MESES = ['ene','feb','mar','abr','may','jun','jul','ago','set','oct','nov','dic'];
 
@@ -19,54 +20,11 @@ export function obtenerFechaRegistro(solicitud) {
   return null;
 }
 
-/**
- * Calcula la fecha límite de atención a partir de VIGENCIA.
- * SOLO usado en modo mocks como respaldo cuando la solicitud no trae fechaLimite.
- */
-export function calcularFechaLimite(solicitud) {
-  if (!USE_MOCKS || !solicitud) return null;
-  const fechaReg = obtenerFechaRegistro(solicitud);
-  if (!fechaReg) return null;
-  const plazoDias = VIGENCIA.plazoDiasPorPrioridad[solicitud.prioridad] ?? VIGENCIA.plazoDiasSinPrioridad;
-  const limite = new Date(fechaReg.getTime());
-  limite.setDate(limite.getDate() + plazoDias);
-  return limite;
-}
-
-/**
- * Obtiene la fecha límite de atención de una solicitud.
- * 1. Usa `fechaLimite` si viene en la solicitud (ambos modos). En modo API llega en
- *    SolicitudResponse, ya convertida a UTC por parseFechaBackend (mappers.js).
- * 2. Si no viene: en modo mocks la calcula con VIGENCIA; en modo real devuelve null.
- */
-export function obtenerFechaLimite(solicitud) {
-  if (!solicitud) return null;
-  const { fechaLimite } = solicitud;
-  if (fechaLimite instanceof Date && !isNaN(fechaLimite.getTime())) return fechaLimite;
-  if (typeof fechaLimite === 'string' && fechaLimite) {
-    const d = new Date(fechaLimite);
-    if (!isNaN(d.getTime())) return d;
-  }
-  return calcularFechaLimite(solicitud);
-}
-
 /** true si la solicitud ya está resuelta o cerrada (el plazo deja de correr). */
 export function esFinalizada(solicitud) {
   if (!solicitud) return false;
   const e = solicitud.estadoApi ?? solicitud.estado;
   return e === 'RESUELTA' || e === 'Resuelta' || e === 'CERRADA' || e === 'Cerrada';
-}
-
-/**
- * Determina si una solicitud está vencida.
- * Sin fecha límite disponible devuelve false.
- */
-export function esVencida(solicitud, ahora) {
-  if (!solicitud || esFinalizada(solicitud)) return false;
-  const limite = obtenerFechaLimite(solicitud);
-  if (!limite) return false;
-  const ref = ahora instanceof Date ? ahora : new Date();
-  return ref.getTime() > limite.getTime();
 }
 
 export const ZONA_LIMA = 'America/Lima';
@@ -103,33 +61,6 @@ function diasCalendario(a, b) {
 }
 
 const MS_HORA = 3600000;
-
-/**
- * Describe el plazo de atención de una solicitud para mostrarlo en la UI.
- * - Vigente con 24 h o más: "Vence en N días" (días de calendario en Lima).
- * - Vigente con menos de 24 h: "Vence en X h" (horas completas restantes).
- * - Vencida: "Vencida hoy" / "Vencida hace N días" (texto, no solo color).
- * @returns {null | { fecha: Date, estado: 'vigente'|'vencida'|'finalizada', texto: string }}
- *   null si no hay fecha límite disponible (la UI debe ocultar el plazo).
- */
-export function describirPlazo(solicitud, ahora) {
-  const fecha = obtenerFechaLimite(solicitud);
-  if (!fecha) return null;
-  if (esFinalizada(solicitud)) return { fecha, estado: 'finalizada', texto: '' };
-
-  const ref = ahora instanceof Date ? ahora : new Date();
-  const restanteMs = fecha.getTime() - ref.getTime();
-
-  if (restanteMs < 0) {
-    const dias = diasCalendario(fecha, ref);
-    let texto = `Vencida hace ${dias} días`;
-    if (dias <= 0) texto = 'Vencida hoy';
-    else if (dias === 1) texto = 'Vencida hace 1 día';
-    return { fecha, estado: 'vencida', texto };
-  }
-
-  return { fecha, estado: 'vigente', texto: textoRestante(fecha, ref) };
-}
 
 /**
  * Tiempo restante hasta una fecha límite vigente:

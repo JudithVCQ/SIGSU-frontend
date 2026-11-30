@@ -2,7 +2,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { getSolicitudesMock, SUPERVISOR_KPIS, CARGA_POR_CATEGORIA } from '../mocks/solicitudes';
-import { esVencida, aFechaInput, obtenerFechaRegistro } from '../config/vigencia';
+import { aFechaInput, obtenerFechaRegistro } from '../config/vigencia';
+import { solicitudVencida } from '../utils/plazoSolicitud';
 import { CATEGORIAS, PRIORIDADES } from '../config/constants';
 import { getCategorias, getPrioridades } from '../services/catalogos.js';
 import { saludoSegunHora } from '../config/saludo';
@@ -55,7 +56,7 @@ function indicadoresDesdeLista(lista) {
       total:      lista.length,
       pendientes: lista.filter((s) => ESTADOS_PENDIENTES.includes(s.estado)).length,
       atendidas,
-      vencidas:   lista.filter((s) => esVencida(s)).length,
+      vencidas:   lista.filter((s) => solicitudVencida(s)).length,
       porcentajeResuelto: lista.length ? Math.round((atendidas / lista.length) * 100) : 0,
       tiempoPromedioAtencionHoras: 4,
     },
@@ -128,7 +129,7 @@ export default function SupervisorDashboard() {
         setCargaCat(porCategoria);
         return;
       }
-      const vencidasCount = all.filter(s => esVencida(s)).length;
+      const vencidasCount = all.filter(s => solicitudVencida(s)).length;
       setKpis({
         total:      Number(SUPERVISOR_KPIS.totales),
         pendientes: all.filter(s => s.estado === 'Pendiente' || s.estado === 'Registrada' || s.estado === 'En evaluación').length,

@@ -36,14 +36,15 @@ function aCodigo(texto) {
 }
 
 /**
- * Código de catálogo de una prioridad. Acepta un objeto de catálogo ({ codigo, nombre }),
- * una solicitud ({ prioridadCodigo, prioridad }) o un texto. Si no hay código, se usa el
- * nombre normalizado. Devuelve '' si no hay prioridad.
+ * Código de catálogo de una prioridad. Acepta un ítem del catálogo /api/prioridades
+ * ({ codigo, nombre }) o un texto (código o nombre). Si no hay código, se usa el nombre
+ * normalizado. Devuelve '' si no hay prioridad.
+ * No le pases una solicitud: su `codigo` es el del caso. Usa `solicitud.prioridadCodigo`.
  */
 export function codigoPrioridad(p) {
   if (p == null) return '';
   if (typeof p === 'string') return aCodigo(p);
-  return aCodigo(p.codigo || p.prioridadCodigo || p.nombre || p.prioridad);
+  return aCodigo(p.codigo || p.nombre);
 }
 
 /** Horas hábiles del plazo de un estado según la prioridad; null si no está definido. */

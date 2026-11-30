@@ -78,7 +78,7 @@ describe('plazos (RN-011, RN-012)', () => {
 
   it('reconoce la prioridad por código o por nombre', () => {
     expect(codigoPrioridad({ codigo: 'ALTA', nombre: 'Muy alta' })).toBe('ALTA');
-    expect(codigoPrioridad({ prioridad: 'Baja' })).toBe('BAJA');
+    expect(codigoPrioridad({ nombre: 'Baja' })).toBe('BAJA');
     expect(codigoPrioridad('media')).toBe('MEDIA');
     expect(codigoPrioridad(null)).toBe('');
   });

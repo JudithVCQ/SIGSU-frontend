@@ -1,9 +1,10 @@
 /**
  * PlazoSolicitud.jsx — Plazo de la solicitud según la política de plazos (RN-011 a RN-014).
  *
- * - REGISTRADA: "Revisión inicial hasta <fecha y hora> (hora de Lima)".
- * - Clasificada: "Resolución hasta <fecha y hora> (hora de Lima)", con `fechaLimite` del
- *   backend o calculada (rotulada "calculado según la política de plazos").
+ * - REGISTRADA: "Revisión inicial hasta <fecha y hora> (hora de Lima)", con `limiteRevision`.
+ * - Clasificada: "Resolución hasta <fecha y hora> (hora de Lima)", con `limiteResolucion`.
+ *   Ambos los calcula el backend; si no llegan (mocks) se calculan con la política de
+ *   plazos y se rotulan "Calculado según la política de plazos".
  * - Vencida: texto "Plazo vencido" (no solo color). RESUELTA/CERRADA: tiempo real.
  * - Prioridad sin plazo definido: "Plazo no definido".
  * El cálculo está en utils/plazoSolicitud.js. Sin datos suficientes no renderiza nada.

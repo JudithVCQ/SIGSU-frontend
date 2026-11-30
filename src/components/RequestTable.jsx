@@ -3,7 +3,7 @@ import Badge from './Badge';
 import Button from './Button';
 import Icon from './Icon';
 import MenuAcciones from './MenuAcciones';
-import { esVencida } from '../config/vigencia';
+import { solicitudVencida } from '../utils/plazoSolicitud';
 
 export default function RequestTable({
   requests = [],
@@ -101,7 +101,7 @@ export default function RequestTable({
                   <td>
                     <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                       <Badge texto={status} />
-                      {mostrarVencidas && esVencida(r) && <Badge texto="Vencida" />}
+                      {mostrarVencidas && solicitudVencida(r) && <Badge texto="Vencida" />}
                     </div>
                   </td>
                   <td>{prioridadUi(priority)}</td>
@@ -139,7 +139,7 @@ export default function RequestTable({
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                   <Badge texto={status} />
-                  {mostrarVencidas && esVencida(r) && <Badge texto="Vencida" />}
+                  {mostrarVencidas && solicitudVencida(r) && <Badge texto="Vencida" />}
                 </div>
               </div>
               <h3>{title}</h3>

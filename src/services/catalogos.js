@@ -85,6 +85,25 @@ export async function getPrioridades() {
   return (await apiGet('/api/prioridades')).map(mapCatalogo);
 }
 
+// Caché del catálogo de prioridades para obtener el código de prioridad de cada
+// solicitud (ver mapSolicitud). Se invalida al crear, editar o eliminar prioridades.
+let prioridadesCache = null;
+
+/** Catálogo de prioridades en caché; si falla la consulta devuelve [] (respaldo: nombre). */
+export function getPrioridadesCache() {
+  if (!prioridadesCache) {
+    prioridadesCache = getPrioridades().catch(() => {
+      prioridadesCache = null;
+      return [];
+    });
+  }
+  return prioridadesCache;
+}
+
+export function invalidarPrioridadesCache() {
+  prioridadesCache = null;
+}
+
 export async function crearPrioridad(body) {
   const payload = {
     codigo: body.codigo,
@@ -92,6 +111,7 @@ export async function crearPrioridad(body) {
     nivel:  Number(body.nivel),
     activo: typeof body.activo === 'boolean' ? body.activo : true,
   };
+  invalidarPrioridadesCache();
   return mapCatalogo(await apiPost('/api/prioridades', payload));
 }
 
@@ -102,6 +122,7 @@ export async function actualizarPrioridad(id, body) {
     nivel:  Number(body.nivel),
     activo: typeof body.activo === 'boolean' ? body.activo : true,
   };
+  invalidarPrioridadesCache();
   return mapCatalogo(await apiPut(`/api/prioridades/${id}`, payload));
 }
 
@@ -116,6 +137,7 @@ export async function desactivarPrioridad(id, itemActual) {
 }
 
 export async function eliminarPrioridad(id) {
+  invalidarPrioridadesCache();
   return apiDelete(`/api/prioridades/${id}`);
 }
 

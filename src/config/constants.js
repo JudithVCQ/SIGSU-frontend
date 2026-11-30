@@ -47,12 +47,6 @@ export const EVIDENCIA = {
   formatosTexto: 'PNG, JPG o PDF · Máximo 3 archivos de 5 MB',
 };
 
-// SUPUESTO de plazo por prioridad (RF-034): solo respaldo en modo mocks si falta fechaLimite
-export const VIGENCIA = {
-  plazoDiasPorPrioridad: { Alta: 2, Media: 5, Baja: 10 },
-  plazoDiasSinPrioridad: 2,
-};
-
 // Calificación del servicio (reglas definidas por el equipo; backend sin endpoint aún)
 export const CALIFICACION = {
   puntajeMin:    1,

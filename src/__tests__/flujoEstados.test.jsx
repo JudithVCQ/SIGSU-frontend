@@ -99,6 +99,30 @@ describe('ClasificarSolicitud: paso a EN_EVALUACION', () => {
     );
     expect(screen.getByText(/Estado actual:/).parentElement).toHaveTextContent('Estado actual: Registrada (REGISTRADA)');
   });
+
+  it('envía solo categoriaId, prioridadId y areaId y muestra el limiteResolucion devuelto', async () => {
+    const s = await modoApi();
+    vi.spyOn(s.catalogos, 'getCategorias').mockResolvedValue([{ id: 1, nombre: 'Mantenimiento', activo: true }]);
+    vi.spyOn(s.catalogos, 'getPrioridades').mockResolvedValue([{ id: 1, codigo: 'ALTA', nombre: 'Alta', nivel: 1, activo: true }]);
+    vi.spyOn(s.catalogos, 'getAreas').mockResolvedValue([{ id: 1, nombre: 'TI', activo: true }]);
+    vi.spyOn(s.solicitudes, 'getSolicitudAny').mockResolvedValueOnce(conEstado('REGISTRADA', 'Registrada'));
+    const clasificar = vi.spyOn(s.solicitudes, 'clasificarSolicitud').mockResolvedValue(
+      conEstado('EN_EVALUACION', 'En evaluación', { limiteResolucion: '2026-11-26T22:00:00Z' }),
+    );
+    const { default: ClasificarSolicitud } = await import('../solicitudes/ClasificarSolicitud.jsx');
+    renderEn('/supervisor/solicitudes/7/clasificar', '/supervisor/solicitudes/:id/clasificar', ClasificarSolicitud);
+
+    // Vista previa calculada en el front, rotulada como estimación
+    expect(await screen.findByText('Estimado; el sistema lo confirma al guardar')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Guardar/ }));
+    expect(await screen.findByText(/Clasificación actualizada con éxito/)).toBeInTheDocument();
+    expect(clasificar).toHaveBeenCalledWith(7, { categoriaId: 1, prioridadId: 1, areaId: 1 });
+    // 26 nov 22:00 UTC = 26 nov 17:00 en Lima
+    const limite = screen.getByText(/Límite de resolución:/);
+    expect(limite).toHaveTextContent(/26 nov\.? 2026/);
+    expect(limite).toHaveTextContent(/5:00/);
+  });
 });
 
 describe('AsignarTecnico: estado tras asignar', () => {

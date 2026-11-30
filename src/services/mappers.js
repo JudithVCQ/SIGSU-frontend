@@ -62,11 +62,46 @@ export function mapUsuario(u) {
 // Solicitud
 // ---------------------------------------------------------------------------
 
+/** Código en mayúsculas, sin tildes ni espacios extremos (ej. "Media" → "MEDIA"). */
+function normalizarCodigo(texto) {
+  return String(texto ?? '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .trim()
+    .toUpperCase();
+}
+
+/**
+ * Código de catálogo de la prioridad de una solicitud: CatalogoResponse.codigo de
+ * /api/prioridades buscado por prioridadId; si no se encuentra, el nombre normalizado.
+ * @param {object} s  SolicitudResponse
+ * @param {object[]} [prioridades]  catálogo ya mapeado ({ id, codigo })
+ */
+export function codigoPrioridadDeSolicitud(s, prioridades = []) {
+  if (!s) return '';
+  const item = s.prioridadId != null
+    ? prioridades.find((p) => String(p.id) === String(s.prioridadId))
+    : null;
+  return normalizarCodigo(item?.codigo || s.prioridadNombre);
+}
+
+/** CalificacionItemResponse → { nota, comentario, creadoEn } o null. */
+export function mapCalificacionItem(c) {
+  if (!c || c.nota == null) return null;
+  return {
+    nota:       c.nota,
+    comentario: c.comentario ?? '',
+    creadoEn:   parseFechaBackend(c.creadoEn),
+  };
+}
+
 /**
  * Adapta SolicitudResponse del backend al objeto que usan los componentes.
  * Conserva estadoApi para decisiones de lógica; estadoUi para mostrarlo.
+ * @param {object} s  SolicitudResponse
+ * @param {{ prioridades?: object[] }} [catalogos]  catálogo de prioridades (para el código)
  */
-export function mapSolicitud(s) {
+export function mapSolicitud(s, { prioridades = [] } = {}) {
   if (!s) return null;
   const estadoApi = s.estado ?? '';
   const estadoUi  = ESTADO_API_TO_UI[estadoApi] ?? estadoApi;
@@ -87,8 +122,8 @@ export function mapSolicitud(s) {
     categoria:          s.categoriaNombre ?? '',
     prioridadId:        s.prioridadId ?? null,
     prioridad:          s.prioridadNombre ?? '',
-    // Opcional: el backend aún no lo devuelve; si falta, el plazo usa el nombre normalizado
-    prioridadCodigo:    s.prioridadCodigo ?? '',
+    // Código del catálogo /api/prioridades (por prioridadId) o nombre normalizado
+    prioridadCodigo:    codigoPrioridadDeSolicitud(s, prioridades),
     areaId:             s.areaId ?? null,
     area:               s.areaNombre ?? '',
     // Responsable
@@ -97,8 +132,19 @@ export function mapSolicitud(s) {
     // Solicitante
     solicitanteId:      s.solicitanteId ?? null,
     solicitante:        s.solicitanteNombre ?? '',
-    // Fechas ISO (conserva el formato del backend; formatea en el componente)
+    // Plazos calculados por el backend (UTC sin zona → ISO UTC)
+    limiteRevision:     parseFechaBackend(s.limiteRevision),
+    limiteResolucion:   parseFechaBackend(s.limiteResolucion),
+    // Solo respaldo: SolicitudResponse ya no lo incluye
     fechaLimite:        parseFechaBackend(s.fechaLimite),
+    // Cierre (ej. duplicada confirmada) y referencia a la principal
+    tipoCierre:               s.tipoCierre ?? '',
+    solicitudPrincipalId:     s.solicitudPrincipalId ?? null,
+    solicitudPrincipalCodigo: s.solicitudPrincipalCodigo ?? '',
+    // Calificación vigente y reapertura pendiente
+    calificacion:        mapCalificacionItem(s.calificacion),
+    reaperturaPendiente: s.reaperturaPendiente === true,
+    // Fechas ISO (conserva el formato del backend; formatea en el componente)
     creadoEn:           parseFechaBackend(s.creadoEn),
     actualizadoEn:      parseFechaBackend(s.actualizadoEn),
     resueltaEn:         parseFechaBackend(s.resueltaEn),

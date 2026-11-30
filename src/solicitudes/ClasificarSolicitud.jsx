@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ROLES } from '../config/constants';
 import { formatearFechaHoraLima } from '../config/vigencia';
-import { calcularLimiteClasificacion } from '../utils/plazoSolicitud';
+import { estimarLimiteClasificacion } from '../utils/plazoSolicitud';
 import { useAuth } from '../hooks/useAuth';
 import { getSolicitudByCodigo as getMock, SOLICITUDES_MOCK } from '../mocks/solicitudes';
 import {
@@ -142,10 +142,10 @@ export default function ClasificarSolicitud() {
 
   useEffect(() => { cargar(); }, [cargar]);
 
-  // Límite de resolución (RN-012/RN-013) según la prioridad elegida; solo lectura
+  // Vista previa del límite de resolución (RN-012/RN-013) según la prioridad elegida.
+  // Solo informativa: no se envía; el backend lo calcula y lo devuelve al guardar.
   const prioridadSel = prioridades.find((p) => String(p.id) === String(prioridadId)) || null;
-  const limite = prioridadSel ? calcularLimiteClasificacion(solicitud, prioridadSel) : null;
-  const fechaLimiteIso = limite?.fecha ? limite.fecha.toISOString() : null;
+  const limite = prioridadSel ? estimarLimiteClasificacion(solicitud, prioridadSel) : null;
 
   // Validaciones de formulario
   const errors = {
@@ -186,10 +186,11 @@ export default function ClasificarSolicitud() {
     setSubmitting(true);
 
     if (USE_MOCKS) {
-      // Modo mocks
+      // Modo mocks: simula al backend, que calcula y devuelve limiteResolucion
       const cat = categorias.find((c) => String(c.id) === String(categoriaId))?.nombre || '';
       const prio = prioridades.find((p) => String(p.id) === String(prioridadId))?.nombre || '';
       const area = areas.find((a) => String(a.id) === String(areaId))?.nombre || '';
+      const limiteResolucion = limite?.fecha ? limite.fecha.toISOString() : null;
 
       const target = SOLICITUDES_MOCK.find((s) => s.codigo === (solicitud.codigo || id));
       if (target) {
@@ -197,10 +198,12 @@ export default function ClasificarSolicitud() {
         target.categoriaId = Number(categoriaId);
         target.prioridad = prio;
         target.prioridadId = Number(prioridadId);
+        target.prioridadCodigo = prioridadSel?.codigo ?? '';
         target.area = area;
         target.areaId = Number(areaId);
         target.estado = 'En evaluación';
-        target.fechaLimite = fechaLimiteIso;
+        target.estadoApi = 'EN_EVALUACION';
+        target.limiteResolucion = limiteResolucion;
       }
 
       setSolicitud((prev) => ({
@@ -209,41 +212,37 @@ export default function ClasificarSolicitud() {
         categoriaId: Number(categoriaId),
         prioridad: prio,
         prioridadId: Number(prioridadId),
+        prioridadCodigo: prioridadSel?.codigo ?? '',
         area,
         areaId: Number(areaId),
         estado: 'En evaluación',
-        fechaLimite: fechaLimiteIso,
+        estadoApi: 'EN_EVALUACION',
+        limiteResolucion,
       }));
 
       setSuccessInfo({
         message: yaClasificada ? 'Clasificación actualizada correctamente.' : 'Solicitud clasificada correctamente.',
         estado: 'En evaluación',
         estadoApi: 'EN_EVALUACION',
+        limiteResolucion,
       });
       setSubmitting(false);
       return;
     }
 
     try {
-      // 1. Invocar PUT /api/solicitudes/{id}/clasificacion
-      await clasificarSolicitud(solicitud.id, {
+      // 1. PUT /api/solicitudes/{id}/clasificacion: solo categoriaId, prioridadId y areaId.
+      //    El backend calcula el límite de resolución y lo devuelve en la respuesta.
+      let actual = await clasificarSolicitud(solicitud.id, {
         categoriaId: Number(categoriaId),
         prioridadId: Number(prioridadId),
         areaId: Number(areaId),
-        fechaLimite: fechaLimiteIso,
       });
-
-      // 2. Volver a pedir la solicitud (GET) para conocer el estado real
-      let actual = null;
+      const limiteGuardado = actual?.limiteResolucion ?? null;
       let aviso = '';
-      try {
-        actual = await getSolicitudAny(solicitud.id);
-      } catch (errGet) {
-        aviso = `Solicitud clasificada, pero no se pudo consultar su estado actual: ${mensajeBackend(errGet)}`;
-      }
 
-      // 3. Si sigue en REGISTRADA, pasarla a EN_EVALUACION. Si el backend lo rechaza,
-      //    se avisa y se muestra el estado real (la clasificación sí quedó guardada).
+      // 2. Solo si la respuesta sigue en REGISTRADA, pasarla a EN_EVALUACION. Si el backend
+      //    lo rechaza, se avisa y se muestra el estado real (la clasificación sí quedó guardada).
       if (actual?.estadoApi === 'REGISTRADA') {
         try {
           actual = await cambiarEstado(solicitud.id, 'EN_EVALUACION', { observacion: 'Solicitud clasificada' });
@@ -257,6 +256,7 @@ export default function ClasificarSolicitud() {
         message: yaClasificada ? 'Clasificación actualizada con éxito.' : 'Solicitud clasificada con éxito.',
         estado: actual?.estado ?? 'Desconocido',
         estadoApi: actual?.estadoApi ?? '',
+        limiteResolucion: actual?.limiteResolucion ?? limiteGuardado,
         aviso,
       });
     } catch (err) {
@@ -401,6 +401,12 @@ export default function ClasificarSolicitud() {
                   Estado actual: <strong>{successInfo.estado}</strong>
                   {successInfo.estadoApi && <> ({successInfo.estadoApi})</>}.
                 </p>
+                {successInfo.limiteResolucion && (
+                  <p style={{ margin: '4px 0 0 0' }}>
+                    Límite de resolución:{' '}
+                    <strong>{formatearFechaHoraLima(new Date(successInfo.limiteResolucion))} (hora de Lima)</strong>
+                  </p>
+                )}
                 <div style={{ marginTop: '12px', display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                   <Button
                     variant="primary"
@@ -510,23 +516,28 @@ export default function ClasificarSolicitud() {
                   )}
                 </label>
 
-                {/* Límite de resolución (RN-012), calculado y en solo lectura */}
+                {/* Límite de resolución (RN-012): vista previa estimada, no se envía */}
                 <div className="field">
                   <span className="field-label">Límite de resolución</span>
                   <p className="limite-resolucion" aria-live="polite" style={{ margin: 0 }}>
-                    {!limite && 'Selecciona una prioridad para calcular el límite.'}
+                    {!limite && 'Selecciona una prioridad para ver el límite estimado.'}
                     {limite?.fecha && `${formatearFechaHoraLima(limite.fecha)} (hora de Lima)`}
                     {limite && !limite.fecha && 'Plazo no definido'}
                   </p>
-                  <span className="field-hint" style={{ fontSize: '13px', color: 'var(--muted)', marginTop: '2px' }}>
-                    {limite?.conservaActual
-                      ? 'Se mantiene el límite actual: una reclasificación solo puede adelantarlo, nunca extenderlo.'
-                      : limite?.motivo === 'no-definido'
-                        ? 'Esta prioridad no tiene plazo definido en la política de plazos.'
-                        : limite?.motivo === 'sin-registro'
-                          ? 'No se pudo calcular: falta la fecha de registro.'
-                          : 'Calculado según la política de plazos desde la fecha de registro, en horas hábiles.'}
-                  </span>
+                  {limite?.fecha && (
+                    <span className="field-hint" style={{ fontSize: '13px', color: 'var(--muted)', marginTop: '2px' }}>
+                      Estimado; el sistema lo confirma al guardar
+                    </span>
+                  )}
+                  {limite && (limite.conservaActual || limite.motivo) && (
+                    <span className="field-hint" style={{ fontSize: '13px', color: 'var(--muted)', marginTop: '2px' }}>
+                      {limite.conservaActual
+                        ? 'Una reclasificación solo puede adelantar el límite, nunca extenderlo.'
+                        : limite.motivo === 'no-definido'
+                          ? 'Esta prioridad no tiene plazo definido en la política de plazos.'
+                          : 'No se pudo estimar: falta la fecha de registro.'}
+                    </span>
+                  )}
                 </div>
               </div>
 
