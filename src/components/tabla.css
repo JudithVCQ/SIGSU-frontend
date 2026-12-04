@@ -15,6 +15,28 @@
   gap: 4px;
 }
 
+/* Columnas fijas para que los botones y los íconos queden alineados entre filas */
+.accion-paso {
+  display: inline-flex;
+  justify-content: flex-end;
+  min-width: 128px;
+}
+
+.accion-paso .btn { min-width: 128px; }
+
+.icon-button.accion-ver {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+}
+
+@media (max-width: 1023px) {
+  .icon-button.accion-ver { width: 44px; height: 44px; }
+}
+
+/* En tarjetas, sin siguiente paso no se reserva el hueco */
+.mobile-cards .accion-paso:empty { display: none; }
+
 .menu-acciones { position: relative; display: inline-block; }
 
 .menu-acciones-btn {

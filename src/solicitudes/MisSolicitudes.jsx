@@ -9,6 +9,7 @@ import Button from '../components/Button';
 import FormSelect from '../components/FormSelect';
 import Badge from '../components/Badge';
 import { tarjetaClicable } from '../components/tarjetaClicable';
+import AccionesFila from '../components/AccionesFila';
 import Icon from '../components/Icon';
 import Pagination, { usePaginacion } from '../components/Pagination';
 import { SkeletonFilas } from '../components/Skeleton';
@@ -203,9 +204,11 @@ export default function MisSolicitudes() {
                       <td><Badge texto={r.prioridad || '—'} /></td>
                       <td className="col-secundaria">{r.fecha}</td>
                       <td className="act">
-                        <Button variant="secondary" size="sm" onClick={() => navigate(`/solicitudes/${r.codigo}`)}>
-                          Ver<span className="sr-only"> {r.codigo}</span>
-                        </Button>
+                        <AccionesFila
+                          codigo={r.codigo}
+                          onVer={() => navigate(`/solicitudes/${r.codigo}`)}
+                          conPaso={false}
+                        />
                       </td>
                     </tr>
                   ))}

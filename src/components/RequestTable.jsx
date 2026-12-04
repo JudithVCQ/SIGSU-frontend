@@ -2,8 +2,7 @@ import './tabla.css';
 import { tarjetaClicable } from './tarjetaClicable';
 import Badge from './Badge';
 import Button from './Button';
-import Icon from './Icon';
-import MenuAcciones from './MenuAcciones';
+import AccionesFila from './AccionesFila';
 import { solicitudVencida } from '../utils/plazoSolicitud';
 
 export default function RequestTable({
@@ -42,23 +41,17 @@ export default function RequestTable({
     ? <Badge type="closed">Cerrada · Duplicada</Badge>
     : <Badge texto={status} />);
 
-  // Una acción principal compacta + el resto en el menú "⋯"
+  // Siguiente paso + "Ver detalle"; el menú "⋯" solo si tiene dos opciones o más
   const renderAcciones = (r, code) => {
     const { principal = null, menu = [] } = getAcciones ? getAcciones(r) : {};
-    if (!getAcciones) {
-      return (
-        <button type="button" className="row-action" onClick={() => onOpen && onOpen(code)} aria-label={`Abrir ${code}`}>
-          <Icon name="chevron" size={18} />
-        </button>
-      );
-    }
     return (
-      <div className="row-acciones">
-        {principal && (
-          <Button variant="primary" size="sm" onClick={principal.onClick}>{principal.label}</Button>
-        )}
-        <MenuAcciones etiqueta={`Más acciones de ${code}`} acciones={menu} />
-      </div>
+      <AccionesFila
+        codigo={code}
+        principal={principal}
+        menu={menu}
+        onVer={() => onOpen && onOpen(code)}
+        conPaso={Boolean(getAcciones)}
+      />
     );
   };
 

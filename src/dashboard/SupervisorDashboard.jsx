@@ -237,9 +237,12 @@ export default function SupervisorDashboard() {
       )}
 
       {loading ? (
-        <SkeletonKpis cantidad={mostrarCalificacion ? 5 : 4} />
+        <SkeletonKpis
+          cantidad={mostrarCalificacion ? 5 : 4}
+          className={`kpi-supervisor${mostrarCalificacion ? ' kpi-cinco' : ''}`}
+        />
       ) : !error && (
-      <div className="kpi-grid">
+      <div className={`kpi-grid kpi-supervisor${mostrarCalificacion ? ' kpi-cinco' : ''}`}>
         <KpiCard number={String(kpis?.total ?? 0)}      label="Solicitudes totales" />
         <KpiCard number={String(kpis?.atendidas ?? 0)}  label="Atendidas" tone="dark" />
         <KpiCard number={`${kpis?.porcentajeResuelto ?? 0}%`} label="Porcentaje resuelto" tone="gold" />
@@ -302,7 +305,7 @@ export default function SupervisorDashboard() {
             cargaCat.map((item) => (
               <div className="work-row" key={item.nombre ?? item.categoria}>
                 <div>
-                  <span>{item.nombre ?? item.categoria}</span>
+                  <span title={item.nombre ?? item.categoria}>{item.nombre ?? item.categoria}</span>
                   <b>{item.total ?? item.cantidad}</b>
                 </div>
                 <div className="bar">
@@ -332,7 +335,7 @@ export default function SupervisorDashboard() {
             resumenCal.porTecnico.map((t) => (
               <div className="work-row" key={t.responsable}>
                 <div>
-                  <span>{t.responsable}</span>
+                  <span title={t.responsable}>{t.responsable}</span>
                   <b>
                     {formatPromedio(t.promedio)} / 5 · {t.total} {t.total === 1 ? 'calificación' : 'calificaciones'}
                   </b>

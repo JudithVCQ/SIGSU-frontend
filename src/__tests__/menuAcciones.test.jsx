@@ -42,6 +42,22 @@ describe('RequestTable: fila clicable', () => {
     expect(onOpen).toHaveBeenCalledWith('SIG-1');
   });
 
+  it('"Ver detalle" es un botón de ícono y el menú solo aparece con dos opciones o más', () => {
+    const onOpen = vi.fn();
+    const opcion = (label) => ({ label, onClick: () => {} });
+    const { rerender } = render(<RequestTable requests={req} onOpen={onOpen}
+      getAcciones={() => ({ principal: null, menu: [opcion('Ver detalle')] })} />);
+    expect(screen.queryByRole('button', { name: /Más acciones/ })).toBeNull();
+    const [ojo] = screen.getAllByRole('button', { name: 'Ver detalle de SIG-1' });
+    expect(ojo).toHaveAttribute('title', 'Ver detalle');
+    fireEvent.click(ojo);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+
+    rerender(<RequestTable requests={req} onOpen={onOpen}
+      getAcciones={() => ({ principal: null, menu: [opcion('Editar clasificación'), opcion('Ver detalle')] })} />);
+    expect(screen.getAllByRole('button', { name: 'Más acciones de SIG-1' }).length).toBeGreaterThan(0);
+  });
+
   it('la acción principal no abre la fila', () => {
     const onOpen = vi.fn();
     const clasificar = vi.fn();

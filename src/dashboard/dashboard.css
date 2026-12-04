@@ -2,7 +2,7 @@
 
 .dashboard-grid {
   display: grid;
-  grid-template-columns: 1.7fr 0.8fr;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 0.8fr);
   gap: 18px;
   margin-top: 18px;
 }
@@ -15,14 +15,27 @@
   padding: 10px 22px;
 }
 
+.work-row {
+  min-width: 0;
+}
+
 .work-row > div:first-child {
   display: flex;
   justify-content: space-between;
+  gap: 12px;
   font-size: 14px;
   margin-bottom: 7px;
 }
 
+.work-row > div:first-child span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .work-row b {
+  flex: 0 0 auto;
   font-size: 14px;
   color: var(--carbon);
 }
@@ -43,7 +56,7 @@
 
 @media (max-width: 1023px) {
   .dashboard-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -72,8 +85,77 @@
   margin-bottom: 18px;
 }
 
+.dashboard-filtros > * {
+  min-width: 0;
+}
+
+/* Safari y Chrome dan a las fechas un ancho propio: que no se salgan de su celda */
+.dashboard-filtros input[type='date'] {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .dashboard-filtros .btn {
   min-height: 44px;
+}
+
+/* KPI: nunca queda una tarjeta sola en la última fila */
+.kpi-grid.kpi-supervisor {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.kpi-supervisor .kpi {
+  min-width: 0;
+}
+
+@media (min-width: 1200px) {
+  .kpi-grid.kpi-cinco {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .kpi-cinco .kpi {
+    gap: 12px;
+    padding: 18px 14px;
+  }
+}
+
+@media (max-width: 1023px) {
+  .kpi-grid.kpi-supervisor {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Con cinco: 3 arriba y 2 abajo repartiendo el ancho */
+@media (min-width: 640px) and (max-width: 1199px) {
+  .kpi-grid.kpi-cinco {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .kpi-cinco > * {
+    grid-column: span 2;
+  }
+
+  .kpi-cinco > :nth-child(n + 4) {
+    grid-column: span 3;
+  }
+}
+
+@media (max-width: 639px) {
+  .kpi-grid.kpi-supervisor {
+    gap: 10px;
+  }
+
+  .kpi-supervisor .kpi {
+    gap: 10px;
+    padding: 14px 12px;
+  }
+
+  .kpi-cinco > :nth-child(5) {
+    grid-column: 1 / -1;
+  }
 }
 
 .dashboard-filtros-error {
