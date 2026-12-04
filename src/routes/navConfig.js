@@ -21,5 +21,7 @@ export const NAV_BY_ROLE = {
   [R.ADMIN]: [
     { to: '/admin/usuarios', label: 'Usuarios', short: 'Usuarios', icon: 'users' },
     { to: '/admin/catalogos', label: 'Catálogos', short: 'Catálogos', icon: 'layers' },
+    { to: '/admin/politicas', label: 'Política de plazos', short: 'Plazos', icon: 'settings' },
+    { to: '/admin/feriados', label: 'Feriados', short: 'Feriados', icon: 'clock' },
   ],
 };

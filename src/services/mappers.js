@@ -143,6 +143,42 @@ export function mapNotificacion(n) {
   };
 }
 
+// "08:00:00" → "08:00", el formato de <input type="time">
+const horaCorta = (h) => String(h ?? '').slice(0, 5);
+
+export function mapPolitica(p) {
+  if (!p) return null;
+  return {
+    id:                  p.id,
+    version:             p.version,
+    vigenteDesde:        parseFechaBackend(p.vigenteDesde),
+    inicioManana:        horaCorta(p.inicioManana),
+    finManana:           horaCorta(p.finManana),
+    inicioTarde:         horaCorta(p.inicioTarde),
+    finTarde:            horaCorta(p.finTarde),
+    administradorNombre: p.administradorNombre ?? '',
+    plazos: (p.plazos ?? []).map((x) => ({
+      prioridadId:     x.prioridadId,
+      prioridadNombre: x.prioridadNombre ?? '',
+      categoriaId:     x.categoriaId ?? null,
+      categoriaNombre: x.categoriaNombre ?? '',
+      estado:          x.estado,
+      horasHabiles:    x.horasHabiles,
+    })),
+  };
+}
+
+/** FeriadoResponse; las fechas son 'AAAA-MM-DD' y quedan ordenadas. */
+export function mapCalendario(c) {
+  return {
+    version:      c?.version ?? null,
+    vigenteDesde: parseFechaBackend(c?.vigenteDesde),
+    feriados: (c?.feriados ?? [])
+      .map((f) => ({ fecha: f.fecha, nombre: f.nombre ?? '' }))
+      .sort((a, b) => a.fecha.localeCompare(b.fecha)),
+  };
+}
+
 export function mapReapertura(r) {
   if (!r) return null;
   return {

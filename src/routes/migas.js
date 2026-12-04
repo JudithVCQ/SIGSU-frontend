@@ -37,6 +37,8 @@ const PAGINAS = {
   '/tecnico': [AREAS[ROLES.TECNICO], { label: 'Mis asignaciones', to: '/tecnico' }],
   '/admin/usuarios': [AREAS[ROLES.ADMIN], { label: 'Usuarios' }],
   '/admin/catalogos': [AREAS[ROLES.ADMIN], { label: 'Catálogos' }],
+  '/admin/politicas': [AREAS[ROLES.ADMIN], { label: 'Política de plazos' }],
+  '/admin/feriados': [AREAS[ROLES.ADMIN], { label: 'Feriados' }],
 };
 
 const ROL_DE_RUTA = {
