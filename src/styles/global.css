@@ -912,10 +912,17 @@ h3 {
   cursor: pointer;
 }
 
+/* Estado cerrado del select nativo igual al de un input */
+.field .select-wrap select {
+  line-height: normal;
+  text-align: left;
+}
+
 .select-wrap .icon {
   position: absolute;
   right: 11px;
-  top: 13px;
+  top: 50%;
+  transform: translateY(-50%);
   pointer-events: none;
   color: var(--muted);
 }

@@ -74,6 +74,11 @@ describe('PlazoSolicitud (RN-011 a RN-014)', () => {
     expect(screen.queryByText(/Vence|Plazo vencido/)).not.toBeInTheDocument();
   });
 
+  it('RESUELTA con cero horas hábiles: "menos de 1 h hábil"', () => {
+    render(<PlazoSolicitud solicitud={{ estadoApi: 'RESUELTA', prioridad: 'Media', creadoEn: lima('2026-11-23', '18:00'), resueltaEn: lima('2026-11-23', '19:00') }} ahora={ahora} />);
+    expect(screen.getByText('Tiempo real de resolución: menos de 1 h hábil')).toBeInTheDocument();
+  });
+
   it('sin fecha de registro ni límites: no renderiza nada o usa el fallback', () => {
     const { container } = render(<PlazoSolicitud solicitud={{ estadoApi: 'ASIGNADA' }} ahora={ahora} />);
     expect(container).toBeEmptyDOMElement();

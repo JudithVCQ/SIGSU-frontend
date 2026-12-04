@@ -381,8 +381,8 @@ button.upload:hover {
 .timeline-dot {
   width: 24px;
   height: 24px;
-  border: 2px solid var(--borde-fuerte);
-  background: var(--superficie);
+  border: 2px solid var(--texto-terciario);
+  background: var(--texto-terciario);
   border-radius: 50%;
   z-index: 1;
   display: grid;
@@ -391,8 +391,9 @@ button.upload:hover {
 
 .timeline-dot.active {
   color: var(--superficie);
-  border-color: var(--verde);
-  background: var(--verde);
+  border-color: var(--primario);
+  background: var(--primario);
+  box-shadow: 0 0 0 3px var(--primario-anillo);
 }
 
 .timeline-item > i {
@@ -952,10 +953,6 @@ button.upload:hover {
     gap: 18px;
   }
 
-  .detail-head .code {
-    width: 100%;
-  }
-
   .comment-form {
     justify-items: stretch;
   }
@@ -1396,9 +1393,9 @@ a.etiqueta-calificar:hover {
 .datos-panel h2 { border-bottom: 0; padding-bottom: 6px; }
 
 .datos-lista { margin: 0; display: grid; gap: 12px; }
-.datos-lista > div { display: grid; gap: 3px; }
-.datos-lista dt { font-size: 13px; color: var(--texto-terciario); }
-.datos-lista dd { margin: 0; font-size: 14px; font-weight: 500; color: var(--texto); overflow-wrap: anywhere; }
+.datos-lista > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.datos-lista dt { flex: 0 0 auto; font-size: 13px; color: var(--texto-secundario); }
+.datos-lista dd { min-width: 0; margin: 0; text-align: right; font-size: 14px; font-weight: 500; color: var(--texto); overflow-wrap: anywhere; }
 
 .detail-main .description { border-top: 0; padding-top: 14px; }
 
@@ -1439,10 +1436,16 @@ a.etiqueta-calificar:hover {
   display: grid;
   place-items: center;
   color: var(--superficie);
-  background: var(--verde);
+  background: var(--texto-terciario);
 }
 
-.actividad-registro .actividad-punto { background: var(--texto-terciario); }
+/* Lo ya ocurrido va relleno; el último, resaltado con el primario */
+.actividad-ultimo .actividad-punto {
+  background: var(--primario);
+  box-shadow: 0 0 0 3px var(--primario-anillo);
+}
+
+.actividad-ultimo .actividad-marca .avatar { box-shadow: 0 0 0 2px var(--primario); }
 
 .actividad-cuerpo { min-width: 0; }
 .actividad-cuerpo .comment-head strong { font-size: 14px; }
@@ -1500,6 +1503,49 @@ a.etiqueta-calificar:hover {
     height: 44px;
   }
 }
+
+/* ───────── Detalle: jerarquía y espacio ───────── */
+/* Cada tarjeta toma la altura de su contenido */
+.detail-grid { align-items: start; }
+.detail-main { align-content: start; }
+.detail-head .detail-etiquetas { gap: 8px; }
+.detail-head h1 { margin: 8px 0 4px; }
+.detail-head .detail-meta { color: var(--texto-secundario); overflow-wrap: anywhere; }
+.descripcion-panel .description p { max-width: none; width: 100%; overflow-wrap: anywhere; }
+
+.sin-evidencias {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 0;
+  color: var(--texto-secundario);
+  font-size: 14px;
+}
+
+/* ───────── Resumen en Asignar técnico y Revisar y cerrar ───────── */
+.resumen-solicitud { padding-block: 16px; }
+.resumen-solicitud h2 { margin: 10px 0 0; }
+
+.resumen-solicitud .info-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 18px;
+  padding: 12px 0 0;
+}
+
+.resumen-solicitud .info-grid > div { min-width: 0; overflow-wrap: anywhere; }
+.resumen-solicitud .info-grid small { margin-bottom: 3px; }
+.resumen-solicitud .info-grid .plazo-info { grid-column: 1 / -1; }
+
+@media (max-width: 1023px) {
+  .resumen-solicitud .info-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 639px) {
+  .resumen-solicitud .info-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+.tecnicos-vacio .estado { gap: 4px; padding: 12px 16px 16px; }
+.tecnicos-vacio .estado-icono { width: 36px; height: 36px; }
 
 /* Confirmación de duplicados */
 .duplicados-marcar {

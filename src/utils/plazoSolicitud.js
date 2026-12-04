@@ -41,6 +41,13 @@ export function formatearHoras(horas) {
   return String(Math.round(horas * 10) / 10).replace('.', ',');
 }
 
+/** "Tiempo real de resolución: …"; con 0 horas, "menos de 1 h hábil". */
+function textoTiempoReal(horas) {
+  if (horas == null) return '';
+  const valor = formatearHoras(horas);
+  return `Tiempo real de resolución: ${valor === '0' ? 'menos de 1 h hábil' : `${valor} h hábiles`}`;
+}
+
 /**
  * Revisión inicial (RN-011): `limiteRevision` del backend o, si falta, registro +
  * plazo de REGISTRADA con prioridad MEDIA (calculado).
@@ -153,7 +160,7 @@ export function describirPlazoSolicitud(solicitud, ahora = new Date()) {
       fecha: limite.fecha,
       calculado: limite.calculado,
       vencido: false,
-      texto: horasReales == null ? '' : `Tiempo real de resolución: ${formatearHoras(horasReales)} h hábiles`,
+      texto: textoTiempoReal(horasReales),
       horasReales,
     };
   }

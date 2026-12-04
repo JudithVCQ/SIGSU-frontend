@@ -222,7 +222,7 @@ export default function RevisarCerrar() {
       )}
 
       {/* Datos del servicio y técnico */}
-      <section className="panel info-panel" style={{ marginBottom: '20px' }}>
+      <section className="panel info-panel resumen-solicitud" style={{ marginBottom: '20px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '8px' }}>
           <div className="row wrap">
             <span className="code">{solicitud.codigo}</span>
@@ -234,8 +234,8 @@ export default function RevisarCerrar() {
           </small>
         </div>
 
-        <h2 style={{ marginTop: '12px' }}>{solicitud.titulo}</h2>
-        <div className="info-grid" style={{ marginTop: '12px' }}>
+        <h2>{solicitud.titulo}</h2>
+        <div className="info-grid">
           <div><small>Categoría</small><span>{solicitud.categoria || '—'}</span></div>
           <div><small>Ubicación</small><span>{solicitud.ubicacion || '—'}</span></div>
           <div><small>Solicitante</small><span>{solicitud.solicitante || '—'}</span></div>

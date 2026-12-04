@@ -16,6 +16,7 @@ import PageHead from '../components/PageHead';
 import Button from '../components/Button';
 import Badge from '../components/Badge';
 import { tarjetaClicable } from '../components/tarjetaClicable';
+import AccionesFila from '../components/AccionesFila';
 import Icon from '../components/Icon';
 import Pagination, { usePaginacion } from '../components/Pagination';
 import { SkeletonFilas, SkeletonDetalle } from '../components/Skeleton';
@@ -341,23 +342,14 @@ export default function AsignarTecnico() {
                         <td>{r.prioridad ? <Badge texto={r.prioridad} /> : '—'}</td>
                         <td><Badge texto={r.estado} /></td>
                         <td className="act">
-                          {faltaClasificar ? (
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              onClick={() => navigate(`/supervisor/solicitudes/${r.codigo || r.id}/clasificar`)}
-                            >
-                              Clasificar primero
-                            </Button>
-                          ) : (
-                            <Button
-                              variant="primary"
-                              size="sm"
-                              onClick={() => navigate(`/supervisor/solicitudes/${r.codigo || r.id}/asignar`)}
-                            >
-                              Asignar técnico
-                            </Button>
-                          )}
+                          <AccionesFila
+                            codigo={r.codigo || r.id}
+                            principal={{
+                              label: faltaClasificar ? 'Clasificar primero' : 'Asignar técnico',
+                              onClick: () => navigate(`/supervisor/solicitudes/${r.codigo || r.id}/${faltaClasificar ? 'clasificar' : 'asignar'}`),
+                            }}
+                            onVer={() => navigate(`/solicitudes/${r.codigo || r.id}`)}
+                          />
                         </td>
                       </tr>
                     );
@@ -436,20 +428,15 @@ export default function AsignarTecnico() {
       />
 
       {/* Resumen de la solicitud */}
-      <section className="panel info-panel" style={{ marginBottom: '24px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '8px' }}>
-          <div className="row wrap">
-            <span className="code">{solicitud?.codigo}</span>
-            <Badge texto={solicitud?.estado} />
-            {solicitud?.prioridad && <Badge texto={solicitud?.prioridad} />}
-          </div>
-          <small className="muted-note">
-            Área: <strong>{solicitud?.area || 'No asignada'}</strong>
-          </small>
+      <section className="panel info-panel resumen-solicitud" style={{ marginBottom: '24px' }}>
+        <div className="row wrap">
+          <span className="code">{solicitud?.codigo}</span>
+          <Badge texto={solicitud?.estado} />
+          {solicitud?.prioridad && <Badge texto={solicitud?.prioridad} />}
         </div>
 
-        <h2 style={{ marginTop: '12px' }}>{solicitud?.titulo}</h2>
-        <div className="info-grid" style={{ marginTop: '12px' }}>
+        <h2>{solicitud?.titulo}</h2>
+        <div className="info-grid">
           <div><small>Categoría</small><span>{solicitud?.categoria || '—'}</span></div>
           <div><small>Área técnica</small><span>{solicitud?.area || '—'}</span></div>
           <div><small>Ubicación</small><span>{solicitud?.ubicacion || '—'}</span></div>
@@ -529,6 +516,7 @@ export default function AsignarTecnico() {
           {loadingTecnicos ? (
             <SkeletonFilas filas={3} columnas={2} />
           ) : tecnicos.length === 0 ? (
+            <div className="tecnicos-vacio">
             <EmptyState
               icon="users"
               title={otrasAreas ? 'No hay técnicos activos en ninguna área' : 'No se encontraron técnicos activos en esta área'}
@@ -542,6 +530,7 @@ export default function AsignarTecnico() {
               )}
               compact
             />
+            </div>
           ) : (
             <div style={{ display: 'grid', gap: '10px', marginTop: '14px' }}>
               {tecnicos.map((t) => {

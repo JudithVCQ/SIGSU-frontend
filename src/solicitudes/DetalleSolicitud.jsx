@@ -16,7 +16,6 @@ import PlazoSolicitud from '../components/PlazoSolicitud';
 import Button from '../components/Button';
 import Icon from '../components/Icon';
 import { SkeletonDetalle } from '../components/Skeleton';
-import EmptyState from '../components/EmptyState';
 import ErrorState from '../components/ErrorState';
 import EvidenciasGaleria from '../components/EvidenciasGaleria';
 import ActividadSolicitud, { construirActividad, FormularioActividad } from '../components/ActividadSolicitud';
@@ -205,13 +204,19 @@ export default function DetalleSolicitud() {
 
       <div className="detail-head">
         <div>
-          <div className="row wrap">
+          <div className="row wrap detail-etiquetas">
             <span className="code">{solicitud.codigo}</span>
             <Badge texto={estadoUi} />
             {solicitud.prioridad && <Badge texto={solicitud.prioridad} />}
           </div>
           <h1>{solicitud.titulo}</h1>
-          <p>Registrada el {solicitud.fecha || formatFechaVisual(solicitud.creadoEn)}</p>
+          <p className="detail-meta">
+            {[
+              `Registrada el ${(solicitud.fecha || formatFechaVisual(solicitud.creadoEn)).replace(',', '')}`,
+              nombreConVinculo(solicitud.solicitante, solicitud.vinculoSolicitante),
+              solicitud.ubicacion,
+            ].filter(Boolean).join(' · ')}
+          </p>
         </div>
 
         {puedeReabrir && (
@@ -305,7 +310,7 @@ export default function DetalleSolicitud() {
 
       <div className="detail-grid">
         <main className="detail-main">
-          <section className="panel info-panel">
+          <section className="panel info-panel descripcion-panel">
             <h2>Descripción</h2>
             <div className="description">
               <p>{solicitud.descripcion || 'Sin descripción.'}</p>
@@ -316,7 +321,10 @@ export default function DetalleSolicitud() {
             <h2>Evidencias</h2>
             {errEvi && <ErrorState message={errEvi} onRetry={() => cargarAnidados(solicitud.id)} compact />}
             {evidencias.length === 0 && !errEvi ? (
-              <EmptyState icon="image" title="Sin evidencias" text="No se adjuntaron archivos a esta solicitud." compact />
+              <p className="sin-evidencias">
+                <Icon name="image" size={18} />
+                Sin evidencias
+              </p>
             ) : (
               <EvidenciasGaleria evidencias={evidencias} />
             )}
@@ -369,17 +377,6 @@ export default function DetalleSolicitud() {
             </div>
           </section>
 
-          <section className="panel info-panel datos-panel">
-            <h2>Datos</h2>
-            <dl className="datos-lista">
-              <div><dt>Solicitante</dt><dd>{nombreConVinculo(solicitud.solicitante, solicitud.vinculoSolicitante) || '—'}</dd></div>
-              <div><dt>Categoría</dt><dd>{solicitud.categoria || '—'}</dd></div>
-              <div><dt>Área</dt><dd>{solicitud.area || '—'}</dd></div>
-              <div><dt>Prioridad</dt><dd>{solicitud.prioridad ? <Badge texto={solicitud.prioridad} /> : 'Sin clasificar'}</dd></div>
-              <div><dt>Ubicación</dt><dd>{solicitud.ubicacion || '—'}</dd></div>
-            </dl>
-          </section>
-
           <section className="panel contact-panel">
             <div className="card-label">RESPONSABLE</div>
             {tieneResponsable ? (
@@ -393,6 +390,17 @@ export default function DetalleSolicitud() {
             ) : (
               <p className="muted-note">Todavía no hay un responsable asignado.</p>
             )}
+          </section>
+
+          <section className="panel info-panel datos-panel">
+            <h2>Datos</h2>
+            <dl className="datos-lista">
+              <div><dt>Solicitante</dt><dd>{nombreConVinculo(solicitud.solicitante, solicitud.vinculoSolicitante) || '—'}</dd></div>
+              <div><dt>Categoría</dt><dd>{solicitud.categoria || '—'}</dd></div>
+              <div><dt>Área</dt><dd>{solicitud.area || '—'}</dd></div>
+              <div><dt>Prioridad</dt><dd>{solicitud.prioridad ? <Badge texto={solicitud.prioridad} /> : 'Sin clasificar'}</dd></div>
+              <div><dt>Ubicación</dt><dd>{solicitud.ubicacion || '—'}</dd></div>
+            </dl>
           </section>
 
           {(isSolicitante || isSupervisor || isAdmin) && (

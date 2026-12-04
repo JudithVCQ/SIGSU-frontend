@@ -86,8 +86,11 @@ export default function ActividadSolicitud({
         <EmptyState title="Aún no hay actividad" compact />
       ) : (
         <ol className="actividad-lista">
-          {eventos.map((ev) => (
-            <li key={ev.key} className={`actividad-item actividad-${ev.tipo}`}>
+          {eventos.map((ev, i) => (
+            <li
+              key={ev.key}
+              className={`actividad-item actividad-${ev.tipo}${i === eventos.length - 1 ? ' actividad-ultimo' : ''}`}
+            >
               <span className="actividad-marca" aria-hidden="true">
                 {ev.tipo === 'comentario'
                   ? <span className="avatar small">{iniciales(ev.autor)}</span>
