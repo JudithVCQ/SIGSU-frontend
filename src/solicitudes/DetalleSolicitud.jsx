@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useParams, useNavigate, Navigate } from 'react-router-dom';
+import { useParams, useNavigate, Navigate, Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { ROLES, ESTADOS } from '../config/constants';
 import { getSolicitudByCodigo as getMock } from '../mocks/solicitudes';
@@ -269,6 +269,22 @@ export default function DetalleSolicitud() {
           return null;
         })()}
       </div>
+
+      {solicitud.tipoCierre === 'DUPLICADA' && (
+        <p className="aviso-neutro aviso-duplicada">
+          <Icon name="alert" size={16} />
+          {solicitud.solicitudPrincipalCodigo ? (
+            <span>
+              Cerrada por ser duplicada de{' '}
+              <Link to={`/solicitudes/${encodeURIComponent(solicitud.solicitudPrincipalCodigo)}`}>
+                {solicitud.solicitudPrincipalCodigo}
+              </Link>
+            </span>
+          ) : (
+            <span>Cerrada por ser duplicada de otra solicitud</span>
+          )}
+        </p>
+      )}
 
       {isSolicitante && solicitud.reaperturaPendiente && (
         <p className="aviso-neutro" role="status">

@@ -14,14 +14,21 @@ import { SkeletonFilas } from './Skeleton';
 import EmptyState from './EmptyState';
 import ErrorState from './ErrorState';
 import { nombreConVinculo } from '../utils/nombreConVinculo';
+import { estadoApiDe } from '../routes/vistasRapidas';
 
 const MAX_VISIBLES = 5;
+
+// RN-021: caso activo = de Registrada a En atención
+const ESTADOS_ACTIVOS = ['REGISTRADA', 'EN_EVALUACION', 'ASIGNADA', 'EN_ATENCION'];
+export const esActiva = (s) => ESTADOS_ACTIVOS.includes(estadoApiDe(s));
 
 export default function SolicitudesSolicitantePanel({
   solicitanteId,
   solicitanteNombre,
   solicitanteVinculo,
   excluirSolicitudId,
+  // Si se pasa, cada solicitud activa ofrece marcar la actual como duplicada de ella
+  onMarcarDuplicada,
 }) {
   const { user } = useAuth();
   const [solicitudes, setSolicitudes] = useState([]);
@@ -120,6 +127,11 @@ export default function SolicitudesSolicitantePanel({
                   </span>
                   <span className="duplicados-item-link">{s.titulo}</span>
                 </Link>
+                {onMarcarDuplicada && esActiva(s) && (
+                  <button type="button" className="duplicados-marcar" onClick={() => onMarcarDuplicada(s)}>
+                    Marcar esta como duplicada de {s.codigo}
+                  </button>
+                )}
               </li>
             ))}
           </ul>

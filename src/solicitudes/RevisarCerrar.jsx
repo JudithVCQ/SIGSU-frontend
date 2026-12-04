@@ -112,6 +112,7 @@ export default function RevisarCerrar() {
       // Invocar PUT /api/solicitudes/{id}/estado con CERRADA
       const updated = await cambiarEstado(solicitud.id, 'CERRADA', {
         observacion: observacion.trim() || 'Conformidad de servicio otorgada por el supervisor.',
+        tipoCierre: 'RESUELTA',
       });
 
       setSolicitud(updated);

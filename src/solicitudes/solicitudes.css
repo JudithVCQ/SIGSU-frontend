@@ -1500,3 +1500,50 @@ a.etiqueta-calificar:hover {
     height: 44px;
   }
 }
+
+/* Confirmación de duplicados */
+.duplicados-marcar {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primario);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.duplicados-marcar:hover {
+  text-decoration: underline;
+}
+
+.duplicado-casos {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+
+.duplicado-caso {
+  padding: 10px 12px;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+}
+
+.duplicado-caso dt {
+  color: var(--texto-secundario);
+  font-size: 13px;
+}
+
+.duplicado-caso dd {
+  display: grid;
+  gap: 2px;
+  margin: 2px 0 0;
+  font-size: 14px;
+}
+
+.aviso-duplicada a {
+  color: var(--primario);
+  font-weight: 600;
+}

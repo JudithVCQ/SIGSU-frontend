@@ -364,6 +364,25 @@ export function getSolicitudesPorSolicitanteMock(solicitanteId, excluirSolicitud
     }));
 }
 
+/** Duplicidad confirmada (RN-015): no se borra nada; queda cerrada con su principal. */
+export function confirmarDuplicadoMock(id, { solicitudPrincipalId, motivo }) {
+  const solicitud = inMemorySolicitudes.find((s) => s.id === Number(id));
+  const principal = inMemorySolicitudes.find((s) => s.id === Number(solicitudPrincipalId));
+  if (!solicitud || !principal || solicitud === principal) {
+    throw Object.assign(new Error('No se pudo identificar la solicitud principal.'), { status: 400 });
+  }
+  Object.assign(solicitud, {
+    estado: 'Cerrada',
+    estadoApi: 'CERRADA',
+    tipoCierre: 'DUPLICADA',
+    solicitudPrincipalId: principal.id,
+    solicitudPrincipalCodigo: principal.codigo,
+    motivoCierre: motivo,
+    cerradaEn: new Date().toISOString(),
+  });
+  return solicitud;
+}
+
 export function addSolicitudMock(nueva) {
   const registroDate = nueva.fechaRegistro || new Date();
   const conFecha = conCamposContrato({

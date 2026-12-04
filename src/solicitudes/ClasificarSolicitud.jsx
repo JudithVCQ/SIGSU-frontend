@@ -20,6 +20,8 @@ import { SkeletonDetalle } from '../components/Skeleton';
 import ErrorState from '../components/ErrorState';
 import { useToast } from '../components/Toast';
 import SolicitudesSolicitantePanel from '../components/SolicitudesSolicitantePanel';
+import ModalDuplicado from '../components/ModalDuplicado';
+import { estadoApiDe } from '../routes/vistasRapidas';
 import { nombreConVinculo } from '../utils/nombreConVinculo';
 import './solicitudes.css';
 
@@ -45,6 +47,7 @@ export default function ClasificarSolicitud() {
   const [errLoad, setErrLoad] = useState('');
   const [errSubmit, setErrSubmit] = useState('');
   const [successInfo, setSuccessInfo] = useState(null); // { message, estado, estadoApi, limiteResolucion, aviso }
+  const [principal, setPrincipal] = useState(null); // solicitud elegida como principal de un duplicado
   const toast = useToast();
   // Guarda el resultado y avisa: éxito (se cierra solo) o, si el estado no cambió, error
   const mostrarResultado = (info) => {
@@ -345,6 +348,16 @@ export default function ClasificarSolicitud() {
           solicitanteNombre={solicitud?.solicitante}
           solicitanteVinculo={solicitud?.vinculoSolicitante}
           excluirSolicitudId={solicitud?.id ?? solicitud?.codigo ?? id}
+          onMarcarDuplicada={solicitud && estadoApiDe(solicitud) !== 'CERRADA' ? setPrincipal : undefined}
+        />
+      )}
+
+      {principal && (
+        <ModalDuplicado
+          solicitud={solicitud}
+          principal={principal}
+          onCancelar={() => setPrincipal(null)}
+          onConfirmado={() => navigate('/supervisor/solicitudes')}
         />
       )}
 
