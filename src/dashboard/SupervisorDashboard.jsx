@@ -9,7 +9,7 @@ import { getCategorias, getPrioridades } from '../services/catalogos.js';
 import { saludoSegunHora } from '../config/saludo';
 import { getDashboard } from '../services/dashboard.js';
 import { getSolicitudes } from '../services/solicitudes.js';
-import { calificacionDisponible, esVistaPreviaLocal, getResumenCalificaciones } from '../services/calificaciones.js';
+import { getResumenCalificaciones } from '../services/calificaciones.js';
 import PageHead from '../components/PageHead';
 import Button from '../components/Button';
 import KpiCard from '../components/KpiCard';
@@ -74,27 +74,27 @@ export default function SupervisorDashboard() {
   const [error,      setError]      = useState('');
   const [cargaCat,   setCargaCat]   = useState([]);
 
-  // Calificación del servicio: se carga aparte para que un fallo no afecte al resto del dashboard
-  const mostrarCalificacion = calificacionDisponible();
-  const [resumenCal, setResumenCal] = useState(null);
-  const [loadingCal, setLoadingCal] = useState(mostrarCalificacion);
-  const [errorCal,   setErrorCal]   = useState('');
+  // En mocks la calificación se carga aparte, para que un fallo no afecte al resto del dashboard.
+  // Con la API llega dentro de GET /api/dashboard (con los mismos filtros).
+  const [resumenMock, setResumenMock] = useState(null);
+  const [loadingMock, setLoadingMock] = useState(USE_MOCKS);
+  const [errorMock,   setErrorMock]   = useState('');
 
   const cargarCalificaciones = useCallback(async () => {
-    setLoadingCal(true);
-    setErrorCal('');
+    setLoadingMock(true);
+    setErrorMock('');
     try {
-      setResumenCal(await getResumenCalificaciones());
+      setResumenMock(await getResumenCalificaciones());
     } catch {
-      setErrorCal('No pudimos cargar las calificaciones. Inténtalo de nuevo.');
+      setErrorMock('No pudimos cargar las calificaciones. Inténtalo de nuevo.');
     } finally {
-      setLoadingCal(false);
+      setLoadingMock(false);
     }
   }, []);
 
   useEffect(() => {
-    if (mostrarCalificacion) cargarCalificaciones();
-  }, [mostrarCalificacion, cargarCalificaciones]);
+    if (USE_MOCKS) cargarCalificaciones();
+  }, [cargarCalificaciones]);
 
   const firstName = user?.nombre ? user.nombre.split(' ')[0] : 'Ana';
 
@@ -160,6 +160,18 @@ export default function SupervisorDashboard() {
   useEffect(() => { cargar(); }, [cargar]);
 
   const maxCat = cargaCat.length ? Math.max(...cargaCat.map(c => c.total), 1) : 1;
+
+  const resumenCal = USE_MOCKS ? resumenMock : kpis?.calificaciones ?? null;
+  const loadingCal = USE_MOCKS ? loadingMock : loading;
+  const errorCal   = USE_MOCKS
+    ? errorMock
+    : error ? 'No pudimos cargar las calificaciones. Inténtalo de nuevo.' : '';
+  const reintentarCal = USE_MOCKS ? cargarCalificaciones : cargar;
+  // Sin los campos en la respuesta, la calificación se oculta en lugar de mostrar ceros
+  const mostrarCalificacion = loadingCal || Boolean(errorCal) || resumenCal != null;
+  const participacion = USE_MOCKS
+    ? describirParticipacion(resumenCal?.total ?? 0, kpis?.atendidas)
+    : describirParticipacion(resumenCal?.calificadas, resumenCal?.atendidas);
 
   return (
     <div>
@@ -239,7 +251,7 @@ export default function SupervisorDashboard() {
             change={
               errorCal ? 'No se pudo cargar'
                 : loadingCal ? ''
-                : `Participación: ${describirParticipacion(resumenCal?.total ?? 0, kpis?.atendidas)}`
+                : `Participación: ${participacion}`
             }
             icon="check"
           />
@@ -308,15 +320,12 @@ export default function SupervisorDashboard() {
             <div>
               <h2 id="cal-tecnicos-titulo">Calificación por técnico</h2>
               <p>Promedio de las calificaciones de los solicitantes (1 a 5)</p>
-              {esVistaPreviaLocal() && (
-                <p className="muted-note">Vista previa: solo incluye calificaciones registradas en este navegador.</p>
-              )}
             </div>
           </div>
           {loadingCal ? (
             <SkeletonFilas filas={3} columnas={2} />
           ) : errorCal ? (
-            <ErrorState message={errorCal} onRetry={cargarCalificaciones} compact />
+            <ErrorState message={errorCal} onRetry={reintentarCal} compact />
           ) : !resumenCal?.porTecnico?.length ? (
             <EmptyState icon="check" title="Aún no hay calificaciones" text="Aparecerán cuando los solicitantes califiquen la atención." compact />
           ) : (

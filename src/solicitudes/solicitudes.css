@@ -1155,6 +1155,112 @@ button.upload:hover {
   font-weight: 600;
 }
 
+/* Invitación a calificar en las listas del solicitante */
+.etiqueta-calificar {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  margin-top: 6px;
+  padding: 3px 10px;
+  border-radius: 99px;
+  background: var(--aviso-fondo);
+  color: var(--aviso);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.recent-badges .etiqueta-calificar {
+  margin-top: 0;
+}
+
+a.etiqueta-calificar:hover {
+  text-decoration: underline;
+}
+
+/* Aviso informativo, sin tono de error */
+.aviso-neutro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 18px;
+  padding: 12px 14px;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--superficie-alt);
+  color: var(--texto-secundario);
+  font-size: 14px;
+}
+
+/* Decisión de reapertura (supervisor) */
+.panel-reapertura {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 20px;
+  padding: 22px;
+}
+
+.panel-reapertura h2,
+.panel-reapertura p {
+  margin: 0;
+}
+
+.panel-reapertura-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+/* Historial de versiones de la calificación */
+.calificacion-lectura .btn {
+  margin-top: 12px;
+}
+
+.calificacion-historial {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--borde);
+}
+
+.calificacion-historial h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+.calificacion-historial ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.calificacion-historial li {
+  display: grid;
+  gap: 2px;
+}
+
+.calificacion-historial small {
+  color: var(--texto-secundario);
+}
+
+.calificacion-historial .calificacion-estrellas-lectura {
+  font-size: 16px;
+}
+
+.calificacion-historial p {
+  margin: 0;
+  font-size: 13px;
+}
+
+@media (max-width: 1023px) {
+  a.etiqueta-calificar,
+  .calificacion-opciones label {
+    min-height: 44px;
+  }
+}
+
 /* Calificación del servicio (CalificacionServicio) */
 .calificacion-panel .card-label {
   margin-top: 0;

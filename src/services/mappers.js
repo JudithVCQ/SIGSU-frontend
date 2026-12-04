@@ -104,6 +104,29 @@ export function mapCalificacionItem(c) {
   };
 }
 
+/** CalificacionResponse → vigente con su historial, o null si no hay nota. */
+export function mapCalificacion(c) {
+  const vigente = mapCalificacionItem(c);
+  if (!vigente) return null;
+  return {
+    ...vigente,
+    historial: (c.historial ?? []).map(mapCalificacionItem).filter(Boolean),
+  };
+}
+
+/** ReaperturaResponse */
+export function mapReapertura(r) {
+  if (!r) return null;
+  return {
+    id:             r.id,
+    solicitudId:    r.solicitudId ?? null,
+    estado:         r.estado ?? '',
+    solicitadaEn:   parseFechaBackend(r.solicitadaEn),
+    decididaEn:     parseFechaBackend(r.decididaEn),
+    motivoDecision: r.motivoDecision ?? '',
+  };
+}
+
 /**
  * Adapta SolicitudResponse del backend al objeto que usan los componentes.
  * Conserva estadoApi para decisiones de lógica; estadoUi para mostrarlo.
@@ -345,6 +368,25 @@ export function mapDashboard(d) {
     porCategoria:               (d.porCategoria  ?? []).map(mapIndicador),
     porPrioridad:               (d.porPrioridad  ?? []).map(mapIndicador),
     porResponsable:             (d.porResponsable ?? []).map(mapIndicador),
+    calificaciones:             mapResumenCalificaciones(d),
+  };
+}
+
+/** Indicadores de calificación de DashboardResponse; null si no llegan. */
+function mapResumenCalificaciones(d) {
+  if (d.totalCalificaciones == null) return null;
+  return {
+    promedio:   d.totalCalificaciones ? d.calificacionPromedio ?? null : null,
+    total:      d.totalCalificaciones,
+    calificadas: d.totalCalificadas ?? d.totalCalificaciones,
+    atendidas:  d.totalAtendidas ?? d.atendidas ?? 0,
+    porTecnico: (d.calificacionPorResponsable ?? [])
+      .map((r) => ({
+        responsable: r.tecnicoNombre || 'Sin asignar',
+        promedio:    r.promedio ?? 0,
+        total:       r.totalCalificaciones ?? 0,
+      }))
+      .sort((a, b) => b.promedio - a.promedio || b.total - a.total),
   };
 }
 

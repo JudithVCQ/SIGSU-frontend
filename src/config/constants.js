@@ -54,7 +54,7 @@ export const EVIDENCIA = {
   formatosTexto: 'PNG, JPG o PDF · Máximo 3 archivos de 5 MB',
 };
 
-// Calificación del servicio (reglas definidas por el equipo; backend sin endpoint aún)
+// Calificación del servicio (RN-017)
 export const CALIFICACION = {
   puntajeMin:    1,
   puntajeMax:    5,

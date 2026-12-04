@@ -3,6 +3,7 @@ import { formatearFechaVisual } from '../config/vigencia';
 import { solicitudVencida } from '../utils/plazoSolicitud';
 import { codigoPrioridad } from '../config/plazos';
 import { vinculoDeUsuarioMock } from './usuarios';
+import { calificacionSemilla } from './calificacionesSemilla';
 
 function haceDias(diasAtras) {
   const d = new Date();
@@ -39,7 +40,7 @@ function conCamposContrato(s) {
     tipoCierre:               cerrada ? 'RESUELTA' : '',
     solicitudPrincipalId:     null,
     solicitudPrincipalCodigo: '',
-    calificacion:             null,
+    calificacion:             calificacionSemilla(s.id),
     reaperturaPendiente:      false,
     vinculoSolicitante:       vinculoDeUsuarioMock(s.solicitanteId),
     ...s,
@@ -229,6 +230,7 @@ const SOLICITUDES_BASE = [
     categoria: 'Soporte informático',
     estado: 'Resuelta', // Resuelta -> NO VENCIDA
     estadoApi: 'RESUELTA',
+    reaperturaPendiente: true, // ver mocks/reaperturas.js
     prioridad: 'Media',
     fechaRegistro: haceDias(12),
     fecha: formatearFechaVisual(haceDias(12)),
