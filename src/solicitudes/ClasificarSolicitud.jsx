@@ -20,6 +20,7 @@ import { SkeletonDetalle } from '../components/Skeleton';
 import ErrorState from '../components/ErrorState';
 import { useToast } from '../components/Toast';
 import SolicitudesSolicitantePanel from '../components/SolicitudesSolicitantePanel';
+import { nombreConVinculo } from '../utils/nombreConVinculo';
 import './solicitudes.css';
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
@@ -327,7 +328,7 @@ export default function ClasificarSolicitud() {
         <h2 style={{ marginTop: '12px' }}>{solicitud?.titulo}</h2>
         <p style={{ color: 'var(--muted)', fontSize: '13px', margin: '4px 0 12px 0' }}>
           <strong>Ubicación:</strong> {solicitud?.ubicacion}
-          {solicitud?.solicitante && ` · Solicitante: ${solicitud.solicitante}`}
+          {solicitud?.solicitante && ` · Solicitante: ${nombreConVinculo(solicitud.solicitante, solicitud.vinculoSolicitante)}`}
           {solicitud?.responsable && solicitud?.responsable !== 'Sin asignar' && (
             <span> · Responsable: <strong>{solicitud.responsable}</strong></span>
           )}
@@ -342,6 +343,7 @@ export default function ClasificarSolicitud() {
         <SolicitudesSolicitantePanel
           solicitanteId={solicitud?.solicitanteId}
           solicitanteNombre={solicitud?.solicitante}
+          solicitanteVinculo={solicitud?.vinculoSolicitante}
           excluirSolicitudId={solicitud?.id ?? solicitud?.codigo ?? id}
         />
       )}

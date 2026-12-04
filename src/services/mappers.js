@@ -3,6 +3,8 @@
  * NUNCA importes desde las páginas directamente: usa los servicios.
  */
 
+import { VINCULOS } from '../config/constants.js';
+
 // ---------------------------------------------------------------------------
 // Estados
 // ---------------------------------------------------------------------------
@@ -39,6 +41,12 @@ export const ESTADO_NIVEL = {
 // Usuario
 // ---------------------------------------------------------------------------
 
+/** Enum de vínculo del backend → texto en español; '' si no llega. */
+export function textoVinculo(vinculo) {
+  if (!vinculo) return '';
+  return VINCULOS[vinculo] ?? vinculo;
+}
+
 /**
  * Adapta UsuarioResponse del backend al objeto de sesión que usa la UI.
  * @param {object} u - UsuarioResponse del backend
@@ -53,6 +61,7 @@ export function mapUsuario(u) {
     apellidos: u.apellidos ?? '',
     correo:    u.correo ?? '',
     rol:       u.rol ?? '',
+    vinculo:   textoVinculo(u.vinculo),
     areaId:    u.areaId ?? null,
     activo:    u.activo ?? true,
   };
@@ -132,6 +141,7 @@ export function mapSolicitud(s, { prioridades = [] } = {}) {
     // Solicitante
     solicitanteId:      s.solicitanteId ?? null,
     solicitante:        s.solicitanteNombre ?? '',
+    vinculoSolicitante: textoVinculo(s.vinculoSolicitante),
     // Plazos calculados por el backend (UTC sin zona → ISO UTC)
     limiteRevision:     parseFechaBackend(s.limiteRevision),
     limiteResolucion:   parseFechaBackend(s.limiteResolucion),

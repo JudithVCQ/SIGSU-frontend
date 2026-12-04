@@ -22,6 +22,7 @@ import EvidenciasGaleria from '../components/EvidenciasGaleria';
 import ActividadSolicitud, { construirActividad, FormularioActividad } from '../components/ActividadSolicitud';
 import SolicitudesSolicitantePanel from '../components/SolicitudesSolicitantePanel';
 import CalificacionServicio from '../components/CalificacionServicio';
+import { nombreConVinculo } from '../utils/nombreConVinculo';
 import './solicitudes.css';
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
@@ -310,7 +311,7 @@ export default function DetalleSolicitud() {
           <section className="panel info-panel datos-panel">
             <h2>Datos</h2>
             <dl className="datos-lista">
-              <div><dt>Solicitante</dt><dd>{solicitud.solicitante || '—'}</dd></div>
+              <div><dt>Solicitante</dt><dd>{nombreConVinculo(solicitud.solicitante, solicitud.vinculoSolicitante) || '—'}</dd></div>
               <div><dt>Categoría</dt><dd>{solicitud.categoria || '—'}</dd></div>
               <div><dt>Área</dt><dd>{solicitud.area || '—'}</dd></div>
               <div><dt>Prioridad</dt><dd>{solicitud.prioridad ? <Badge texto={solicitud.prioridad} /> : 'Sin clasificar'}</dd></div>
@@ -341,6 +342,7 @@ export default function DetalleSolicitud() {
             <SolicitudesSolicitantePanel
               solicitanteId={solicitud.solicitanteId}
               solicitanteNombre={solicitud.solicitante}
+              solicitanteVinculo={solicitud.vinculoSolicitante}
               excluirSolicitudId={solicitud.id ?? solicitud.codigo ?? id}
             />
           )}

@@ -303,11 +303,31 @@
 }
 
 .auth-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
   font-size: 13px;
   color: var(--texto-secundario);
-  margin: 22px 0 0;
-  padding-top: 20px;
+  margin: 18px 0 0;
+  padding-top: 8px;
   border-top: 1px solid var(--borde);
+}
+
+/* Enlace con alto táctil de 44 px */
+.auth-switch a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+  color: var(--primario);
+}
+
+.auth-form .pw-toggle {
+  top: 0;
+  right: 0;
+  width: 44px;
+  height: 44px;
 }
 
 /* Selector de desarrollo para roles */

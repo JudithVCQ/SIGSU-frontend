@@ -1,6 +1,19 @@
 /** src/services/auth.js — Operaciones de autenticación */
 import { apiGet, apiPost } from './apiClient.js';
 import { mapUsuario } from './mappers.js';
+import { registrarUsuarioMock } from '../mocks/usuarios.js';
+
+const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
+
+/**
+ * POST /api/auth/registro (RegistroPublicoRequest): alta pública de un solicitante.
+ * `vinculo` es ESTUDIANTE, DOCENTE o ADMINISTRATIVO. Responde UsuarioResponse, sin token.
+ */
+export async function registrarse({ nombres, apellidos, correo, contrasena, vinculo }) {
+  const body = { nombres, apellidos, correo, contrasena, vinculo };
+  if (USE_MOCKS) return mapUsuario(registrarUsuarioMock(body));
+  return mapUsuario(await apiPost('/api/auth/registro', body));
+}
 
 /** POST /api/auth/login — devuelve { token, tipo, expiraEn, usuario } mapeado */
 export async function loginApi(correo, contrasena) {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useToast } from '../components/Toast';
 import { useAuth } from '../hooks/useAuth';
 import { ROLES, ROLE_HOME } from '../config/constants';
@@ -32,7 +32,8 @@ export default function LoginPage() {
     ? (params.get('msg') || 'Tu sesión ha caducado. Inicia sesión nuevamente.')
     : '';
 
-  const [correo,    setCorreo]    = useState('');
+  // Tras registrarse, /registro envía el correo para dejarlo ya escrito
+  const [correo,    setCorreo]    = useState(location.state?.correo || '');
   const [password,  setPassword]  = useState('');
   const [error,     setError]     = useState(null); // { title, message }
   const [loading,   setLoading]   = useState(false);
@@ -144,6 +145,10 @@ export default function LoginPage() {
           {loading ? 'Iniciando sesión…' : 'Iniciar sesión'}
         </Button>
       </form>
+
+      <p className="auth-switch">
+        ¿No tienes cuenta? <Link to="/registro">Regístrate</Link>
+      </p>
 
       {/* Acceso rápido por rol: SOLO en modo mocks */}
       {USE_MOCKS && (

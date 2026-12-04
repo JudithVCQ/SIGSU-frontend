@@ -2,6 +2,7 @@
 import { formatearFechaVisual } from '../config/vigencia';
 import { solicitudVencida } from '../utils/plazoSolicitud';
 import { codigoPrioridad } from '../config/plazos';
+import { vinculoDeUsuarioMock } from './usuarios';
 
 function haceDias(diasAtras) {
   const d = new Date();
@@ -40,6 +41,7 @@ function conCamposContrato(s) {
     solicitudPrincipalCodigo: '',
     calificacion:             null,
     reaperturaPendiente:      false,
+    vinculoSolicitante:       vinculoDeUsuarioMock(s.solicitanteId),
     ...s,
     comentarios: (s.comentarios ?? []).map(conAutorComentario),
     evidencias:  (s.evidencias ?? []).map((e) => conAutorEvidencia(e, s.solicitante)),

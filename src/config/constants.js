@@ -12,6 +12,13 @@ export const ROLE_LABEL = {
   ADMINISTRADOR:'Administrador',
 };
 
+// Vínculo del solicitante con la universidad (RegistroPublicoRequest.vinculo)
+export const VINCULOS = {
+  ESTUDIANTE:     'Estudiante',
+  DOCENTE:        'Docente',
+  ADMINISTRATIVO: 'Administrativo',
+};
+
 export const ROLE_HOME = {
   SOLICITANTE:  '/solicitante',
   TECNICO:      '/tecnico',

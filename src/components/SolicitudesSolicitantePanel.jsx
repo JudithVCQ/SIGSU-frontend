@@ -13,12 +13,14 @@ import Icon from './Icon';
 import { SkeletonFilas } from './Skeleton';
 import EmptyState from './EmptyState';
 import ErrorState from './ErrorState';
+import { nombreConVinculo } from '../utils/nombreConVinculo';
 
 const MAX_VISIBLES = 5;
 
 export default function SolicitudesSolicitantePanel({
   solicitanteId,
   solicitanteNombre,
+  solicitanteVinculo,
   excluirSolicitudId,
 }) {
   const { user } = useAuth();
@@ -74,7 +76,9 @@ export default function SolicitudesSolicitantePanel({
           Otras solicitudes de este solicitante
         </h2>
         {solicitanteNombre && (
-          <span className="duplicados-subtitulo">{solicitanteNombre}</span>
+          <span className="duplicados-subtitulo">
+            {nombreConVinculo(solicitanteNombre, solicitanteVinculo)}
+          </span>
         )}
       </div>
 
