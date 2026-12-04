@@ -1,5 +1,7 @@
-/** "Camila Rojas (Estudiante)"; sin vínculo, solo el nombre. */
+export const VINCULO_SIN_ESPECIFICAR = 'Sin especificar';
+
+/** "Camila Rojas (Estudiante)"; si el vínculo no llega, "Camila Rojas (Sin especificar)". */
 export function nombreConVinculo(nombre, vinculo) {
   if (!nombre) return '';
-  return vinculo ? `${nombre} (${vinculo})` : nombre;
+  return `${nombre} (${vinculo || VINCULO_SIN_ESPECIFICAR})`;
 }

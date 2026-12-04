@@ -1259,6 +1259,23 @@ a.etiqueta-calificar:hover {
 }
 
 /* Calificación del servicio (CalificacionServicio) */
+.calificacion-valor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.calificacion-etiqueta {
+  font-size: 13px;
+  color: var(--texto-secundario);
+}
+
+.calificacion-opciones .calificacion-etiqueta {
+  align-self: center;
+  margin-left: 6px;
+}
+
 .calificacion-panel .card-label {
   margin-top: 0;
 }

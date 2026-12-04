@@ -89,6 +89,37 @@ describe('CalificacionServicio', () => {
     expect(screen.queryByRole('button', { name: 'Editar calificación' })).not.toBeInTheDocument();
   });
 
+  it('reabierta y en atención: la nota se ve en solo lectura', async () => {
+    renderizar({
+      solicitud: { ...calificada, estadoApi: 'EN_ATENCION', estado: 'En atención', calificacion: { nota: 5 } },
+      puedeCalificar: true,
+    });
+    expect(await screen.findByRole('img', { name: '5 de 5' })).toBeInTheDocument();
+    expect(screen.getByText('La calificación se podrá editar cuando el caso vuelva a resolverse')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Editar calificación' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    expect(screen.queryByText('El plazo para calificar terminó')).not.toBeInTheDocument();
+  });
+
+  it('muestra la etiqueta de la escala al elegir, junto a las estrellas y en el historial', async () => {
+    renderizar({ solicitud: calificada, puedeCalificar: true });
+    expect(await screen.findByText('Muy satisfecho')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editar calificación' }));
+    const etiquetas = ['Muy insatisfecho', 'Insatisfecho', 'Neutral', 'Satisfecho', 'Muy satisfecho'];
+    etiquetas.forEach((etiqueta, i) => {
+      fireEvent.click(screen.getByRole('radio', { name: `${i + 1} de 5` }));
+      expect(screen.getByText(etiqueta)).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('radio', { name: '2 de 5' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    const historial = await screen.findByRole('list', { name: 'Historial de versiones' });
+    const [vigente, anterior] = within(historial).getAllByRole('listitem');
+    expect(vigente).toHaveTextContent('Insatisfecho');
+    expect(anterior).toHaveTextContent('Muy satisfecho');
+  });
+
   it('no muestra avisos de vista previa', async () => {
     renderizar({ solicitud: sinCalificar, puedeCalificar: true });
     await screen.findByRole('button', { name: 'Enviar calificación' });

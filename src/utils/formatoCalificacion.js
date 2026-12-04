@@ -22,10 +22,16 @@ export function textoPromedioCalificacion(resumen) {
 /**
  * Participación = calificadas / atendidas (RESUELTA + CERRADA).
  * Ej. (2, 3) → "2 de 3 (67 %)". Sin casos atendidos → "Sin datos".
+ * `porcentaje` (0–100) es el del backend; si no llega, se calcula.
  */
-export function describirParticipacion(calificadas, atendidas) {
+export function describirParticipacion(calificadas, atendidas, porcentaje) {
   if (typeof atendidas !== 'number' || !Number.isFinite(atendidas) || atendidas <= 0) return 'Sin datos';
   const c = typeof calificadas === 'number' && calificadas > 0 ? calificadas : 0;
-  const pct = Math.round((c / atendidas) * 100);
+  const pct = Math.round(Number.isFinite(porcentaje) ? porcentaje : (c / atendidas) * 100);
   return `${c} de ${atendidas} (${pct} %)`;
+}
+
+/** Tiempo en horas hábiles: "4,0 h hábiles"; sin dato, "Sin datos". */
+export function textoHorasHabiles(horas) {
+  return Number.isFinite(horas) ? `${formatPromedio(horas)} h hábiles` : 'Sin datos';
 }

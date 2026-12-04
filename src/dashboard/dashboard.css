@@ -70,6 +70,23 @@
   }
 }
 
+/* Distribución por prioridad y por responsable */
+.dashboard-distribuciones {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 18px;
+  margin-top: 18px;
+}
+
+@media (max-width: 639px) {
+  .dashboard-distribuciones {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    margin-top: 12px;
+  }
+}
+
 /* Calificación por técnico */
 .calificacion-tecnicos {
   margin-top: 18px;
@@ -155,6 +172,13 @@
 
   .kpi-cinco > :nth-child(5) {
     grid-column: 1 / -1;
+  }
+}
+
+/* Con seis: dos filas de tres (en móvil siguen las dos columnas) */
+@media (min-width: 640px) {
+  .kpi-grid.kpi-seis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 

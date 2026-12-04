@@ -1,7 +1,8 @@
 /**
  * CalificacionServicio.jsx — Calificación del servicio (1–5 + comentario opcional).
  *
- * - Solo aplica a solicitudes RESUELTA o CERRADA (no duplicadas); en otro estado no renderiza nada.
+ * - Solo aplica a solicitudes RESUELTA o CERRADA (no duplicadas); en otro estado no renderiza nada,
+ *   salvo una reabierta en EN_ATENCION que ya tenía nota: se ve en solo lectura.
  * - `puedeCalificar`: el solicitante dueño registra y edita su nota. Cada edición crea una versión.
  *   El resto (supervisor, administrador) la ve en solo lectura.
  * - CERRADA: hasta 168 h calendario después de `cerradaEn`; luego queda en solo lectura con
@@ -25,6 +26,7 @@ import {
   validarCalificacion,
 } from '../services/calificaciones.js';
 import { formatFechaVisual } from '../services/mappers.js';
+import { estadoApiDe } from '../routes/vistasRapidas';
 import { mensajeBackend } from '../solicitudes/mensajeBackend';
 
 const PUNTAJES = Array.from(
@@ -33,13 +35,18 @@ const PUNTAJES = Array.from(
 );
 
 const MENSAJE_REAPERTURA = 'La calificación queda en pausa mientras se revisa la reapertura.';
+const MENSAJE_REABIERTA = 'La calificación se podrá editar cuando el caso vuelva a resolverse';
 
+/** Estrellas de solo lectura seguidas de la etiqueta de la escala. */
 export function Estrellas({ puntaje }) {
   return (
-    <span className="calificacion-estrellas-lectura" role="img" aria-label={`${puntaje} de ${CALIFICACION.puntajeMax}`}>
-      {PUNTAJES.map((n) => (
-        <span key={n} aria-hidden="true" className={n <= puntaje ? 'activa' : ''}>★</span>
-      ))}
+    <span className="calificacion-valor">
+      <span className="calificacion-estrellas-lectura" role="img" aria-label={`${puntaje} de ${CALIFICACION.puntajeMax}`}>
+        {PUNTAJES.map((n) => (
+          <span key={n} aria-hidden="true" className={n <= puntaje ? 'activa' : ''}>★</span>
+        ))}
+      </span>
+      <span className="calificacion-etiqueta">{CALIFICACION.etiquetas[puntaje]}</span>
     </span>
   );
 }
@@ -64,8 +71,10 @@ function HistorialCalificacion({ versiones }) {
 }
 
 export default function CalificacionServicio({ solicitud, puedeCalificar = false, ahora }) {
-  const visible = Boolean(solicitud) && esCalificable(solicitud);
-  const plazoVigente = visible && plazoCalificacionVigente(solicitud, ahora ?? new Date());
+  // Solo se puede calificar desde RESUELTA: una nota en EN_ATENCION indica que el caso se reabrió
+  const reabiertaEnAtencion = estadoApiDe(solicitud) === 'EN_ATENCION' && Boolean(solicitud?.calificacion);
+  const visible = Boolean(solicitud) && (esCalificable(solicitud) || reabiertaEnAtencion);
+  const plazoVigente = visible && !reabiertaEnAtencion && plazoCalificacionVigente(solicitud, ahora ?? new Date());
   const enReapertura = Boolean(solicitud?.reaperturaPendiente);
   const solicitudId = solicitud?.id;
 
@@ -132,7 +141,7 @@ export default function CalificacionServicio({ solicitud, puedeCalificar = false
         <legend>¿Cómo calificarías la atención recibida?</legend>
         <div className="calificacion-opciones">
           {PUNTAJES.map((n) => (
-            <label key={n} className={n <= nota ? 'activa' : ''}>
+            <label key={n} className={n <= nota ? 'activa' : ''} title={CALIFICACION.etiquetas[n]}>
               <input
                 type="radio"
                 name="calificacion-nota"
@@ -141,10 +150,14 @@ export default function CalificacionServicio({ solicitud, puedeCalificar = false
                 checked={nota === n}
                 onChange={() => { setNota(n); setErrValidacion(''); }}
                 aria-label={`${n} de ${CALIFICACION.puntajeMax}`}
+                aria-describedby={nota === n ? 'calificacion-etiqueta-elegida' : undefined}
               />
               <span aria-hidden="true">★</span>
             </label>
           ))}
+          <span id="calificacion-etiqueta-elegida" className="calificacion-etiqueta" aria-live="polite">
+            {CALIFICACION.etiquetas[nota] ?? ''}
+          </span>
         </div>
       </fieldset>
 
@@ -186,7 +199,8 @@ export default function CalificacionServicio({ solicitud, puedeCalificar = false
       {calificacion.creadoEn && (
         <small className="muted-note">Calificada el {formatFechaVisual(calificacion.creadoEn)}</small>
       )}
-      {puedeCalificar && !plazoVigente && <p className="muted-note">{MENSAJE_PLAZO_CALIFICAR_TERMINADO}</p>}
+      {puedeCalificar && reabiertaEnAtencion && <p className="muted-note">{MENSAJE_REABIERTA}</p>}
+      {puedeCalificar && !reabiertaEnAtencion && !plazoVigente && <p className="muted-note">{MENSAJE_PLAZO_CALIFICAR_TERMINADO}</p>}
       {puedeCalificar && plazoVigente && enReapertura && <p className="muted-note">{MENSAJE_REAPERTURA}</p>}
       {puedeEscribir && (
         <Button variant="secondary" full onClick={abrirEdicion}>Editar calificación</Button>
@@ -202,6 +216,8 @@ export default function CalificacionServicio({ solicitud, puedeCalificar = false
     contenido = <ErrorState message={error} onRetry={cargar} compact />;
   } else if (calificacion) {
     contenido = editando && puedeEscribir ? formulario() : lectura();
+  } else if (reabiertaEnAtencion) {
+    contenido = <p className="muted-note">{MENSAJE_REABIERTA}</p>;
   } else if (!plazoVigente) {
     contenido = <p className="muted-note">{MENSAJE_PLAZO_CALIFICAR_TERMINADO}</p>;
   } else if (!puedeCalificar) {

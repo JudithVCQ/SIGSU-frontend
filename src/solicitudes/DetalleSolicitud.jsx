@@ -26,6 +26,8 @@ import { useToast } from '../components/Toast';
 import { solicitar as solicitarReapertura } from '../services/reaperturas.js';
 import { mensajeBackend } from './mensajeBackend';
 import { nombreConVinculo } from '../utils/nombreConVinculo';
+import ModalDuplicado from '../components/ModalDuplicado';
+import { estadoApiDe } from '../routes/vistasRapidas';
 import './solicitudes.css';
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
@@ -48,6 +50,7 @@ export default function DetalleSolicitud() {
   const [sendingComment,  setSendingComment]  = useState(false);
   const [modalReapertura, setModalReapertura] = useState(false);
   const [reabriendo,      setReabriendo]      = useState(false);
+  const [principal,       setPrincipal]       = useState(null); // principal elegida para un duplicado
   const toast = useToast();
 
   // Seguimientos, evidencias e historial: cada uno falla por separado y se puede reintentar
@@ -63,7 +66,7 @@ export default function DetalleSolicitud() {
   const cargar = useCallback(() => {
     if (USE_MOCKS) {
       const s = getMock(id);
-      setSolicitud(s);
+      setSolicitud(s ? { ...s } : s); // copia: así una recarga tras cambiarla se vuelve a pintar
       setSeguimientos(s?.comentarios ?? []);
       setEvidencias(s?.evidencias ?? []);
       // Timeline simulado (mocks no tienen historial real)
@@ -413,10 +416,21 @@ export default function DetalleSolicitud() {
               solicitanteNombre={solicitud.solicitante}
               solicitanteVinculo={solicitud.vinculoSolicitante}
               excluirSolicitudId={solicitud.id ?? solicitud.codigo ?? id}
+              // Cualquier estado abierto (incluida Resuelta); solo decide el supervisor
+              onMarcarDuplicada={isSupervisor && estadoApiDe(solicitud) !== 'CERRADA' ? setPrincipal : undefined}
             />
           )}
         </aside>
       </div>
+
+      {principal && (
+        <ModalDuplicado
+          solicitud={solicitud}
+          principal={principal}
+          onCancelar={() => setPrincipal(null)}
+          onConfirmado={() => { setPrincipal(null); cargar(); }}
+        />
+      )}
     </div>
   );
 }

@@ -358,6 +358,7 @@ export function getSolicitudesPorSolicitanteMock(solicitanteId, excluirSolicitud
       titulo: s.titulo,
       estado: s.estado,
       estadoApi: s.estadoApi || (s.estado === 'Cerrada' ? 'CERRADA' : 'REGISTRADA'),
+      tipoCierre: s.tipoCierre ?? null,
       fecha: s.fecha,
       solicitanteId: s.solicitanteId,
       solicitante: s.solicitante,
@@ -370,6 +371,12 @@ export function confirmarDuplicadoMock(id, { solicitudPrincipalId, motivo }) {
   const principal = inMemorySolicitudes.find((s) => s.id === Number(solicitudPrincipalId));
   if (!solicitud || !principal || solicitud === principal) {
     throw Object.assign(new Error('No se pudo identificar la solicitud principal.'), { status: 400 });
+  }
+  if (principal.tipoCierre === 'DUPLICADA') {
+    throw Object.assign(new Error('La principal no puede ser una solicitud cerrada como duplicada.'), { status: 400 });
+  }
+  if (solicitud.estadoApi === 'CERRADA') {
+    throw Object.assign(new Error('La solicitud ya está cerrada.'), { status: 400 });
   }
   Object.assign(solicitud, {
     estado: 'Cerrada',

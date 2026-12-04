@@ -5,13 +5,13 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import * as authHook from '../hooks/useAuth';
 import * as solicitudes from '../services/solicitudes.js';
-import { getSolicitudesMock } from '../mocks/solicitudes.js';
+import { getSolicitudesMock, confirmarDuplicadoMock } from '../mocks/solicitudes.js';
 import ClasificarSolicitud from '../solicitudes/ClasificarSolicitud';
 import DetalleSolicitud from '../solicitudes/DetalleSolicitud';
 import { ToastProvider } from '../components/Toast';
 
 const solicitud = (codigo) => getSolicitudesMock().find((s) => s.codigo === codigo);
-const original = { ...solicitud('SIG-00133') };
+const originales = ['SIG-00133', 'SIG-00115', 'SIG-00109'].map((codigo) => ({ ...solicitud(codigo) }));
 
 function renderRuta(ruta) {
   vi.spyOn(authHook, 'useAuth').mockReturnValue({ user: { id: 2, nombre: 'Ana Martínez', rol: 'SUPERVISOR' } });
@@ -29,9 +29,11 @@ function renderRuta(ruta) {
 }
 
 function restaurar() {
-  const actual = solicitud('SIG-00133');
-  Object.keys(actual).forEach((k) => { if (!(k in original)) delete actual[k]; });
-  Object.assign(actual, original);
+  originales.forEach((original) => {
+    const actual = solicitud(original.codigo);
+    Object.keys(actual).forEach((k) => { if (!(k in original)) delete actual[k]; });
+    Object.assign(actual, original);
+  });
 }
 
 beforeEach(restaurar);
@@ -47,10 +49,36 @@ describe('Confirmar un duplicado al clasificar', () => {
     return screen.getByRole('dialog', { name: 'Marcar como duplicada' });
   };
 
-  it('solo ofrece la acción en las solicitudes activas', async () => {
+  it('la principal puede estar en cualquier estado, salvo cerrada como duplicada', async () => {
+    const { unmount } = renderRuta('/supervisor/solicitudes/SIG-00133/clasificar');
+    expect(await screen.findByRole('button', { name: 'Marcar esta como duplicada de SIG-00131' })).toBeInTheDocument();
+    // SIG-00109 está cerrada tras resolverse: puede ser la principal
+    expect(screen.getByRole('button', { name: 'Marcar esta como duplicada de SIG-00109' })).toBeInTheDocument();
+    unmount();
+
+    solicitud('SIG-00109').tipoCierre = 'DUPLICADA';
     renderRuta('/supervisor/solicitudes/SIG-00133/clasificar');
     expect(await screen.findByRole('button', { name: 'Marcar esta como duplicada de SIG-00131' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Marcar esta como duplicada de SIG-00109' })).not.toBeInTheDocument();
+    expect(() => confirmarDuplicadoMock(133, { solicitudPrincipalId: 109, motivo: 'x' }))
+      .toThrow('La principal no puede ser una solicitud cerrada como duplicada.');
+  });
+
+  it('una solicitud RESUELTA también se marca como duplicada desde el detalle', async () => {
+    const resuelta = solicitud('SIG-00115');
+    const otra = solicitud('SIG-00109');
+    otra.solicitanteId = resuelta.solicitanteId;
+    renderRuta('/solicitudes/SIG-00115');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Marcar esta como duplicada de SIG-00109' }));
+    const dialogo = screen.getByRole('dialog', { name: 'Marcar como duplicada' });
+    fireEvent.change(within(dialogo).getByLabelText('Motivo *'), { target: { value: 'Mismo equipo' } });
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar duplicado' }));
+
+    expect(await screen.findByRole('link', { name: 'SIG-00109' })).toBeInTheDocument(); // aviso en el detalle
+    expect(solicitud('SIG-00115')).toMatchObject({ estadoApi: 'CERRADA', tipoCierre: 'DUPLICADA' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Marcar esta como duplicada/ })).not.toBeInTheDocument();
   });
 
   it('muestra las dos solicitudes y exige el motivo', async () => {

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { getSolicitudesMock } from '../mocks/solicitudes';
 import { MemoryRouter } from 'react-router-dom';
 import * as authHook from '../hooks/useAuth';
@@ -41,8 +41,49 @@ describe('SupervisorDashboard', () => {
     vi.spyOn(calificacionesService, 'getResumenCalificaciones')
       .mockResolvedValue({ promedio: null, total: 0, porTecnico: [] });
     renderDashboard();
-    expect(await screen.findByText('Sin calificaciones')).toBeInTheDocument();
+    // En la tarjeta del promedio y en la de calificación por técnico
+    expect(await screen.findAllByText('Sin calificaciones')).toHaveLength(2);
     expect(screen.getByText('Participación: 0 de 5 (0 %)')).toBeInTheDocument();
+  });
+
+  const panel = (nombre) => screen.getByRole('region', { name: nombre });
+  const filas = (nombre) => [...panel(nombre).querySelectorAll('.work-row')].map((f) => f.textContent);
+  const kpi = (rotulo) => screen.getByText(rotulo).previousSibling;
+
+  it('calificación por técnico: promedio "4,5/5" y cantidad, ordenada y filtrada', async () => {
+    renderDashboard();
+    await within(panel('Calificación por técnico')).findByText('Diego Morales');
+    expect(filas('Calificación por técnico')).toEqual([
+      'Diego Morales4,5/5 · 2 calificaciones',
+      'Carlos Peña4,0/5 · 2 calificaciones',
+    ]);
+
+    // Filtro de prioridad Alta: solo queda la calificada de SIG-00102 (Carlos Peña, 3)
+    fireEvent.change(screen.getByRole('combobox', { name: 'Prioridad' }), { target: { value: 'Alta' } });
+    expect(await within(panel('Calificación por técnico')).findByText('3,0/5', { exact: false })).toBeInTheDocument();
+    expect(filas('Calificación por técnico')).toEqual(['Carlos Peña3,0/5 · 1 calificación']);
+    expect(screen.getByText('3,0 / 5')).toBeInTheDocument();
+  });
+
+  it('muestra el tiempo promedio de atención y las distribuciones por prioridad y responsable', async () => {
+    renderDashboard();
+    expect(await screen.findByText('Tiempo promedio de atención')).toBeInTheDocument();
+    expect(kpi('Tiempo promedio de atención')).toHaveTextContent('4,0 h hábiles');
+
+    const activas = getSolicitudesMock().filter((s) => !['Resuelta', 'Cerrada'].includes(s.estado));
+    const total = (clave, valor) => activas.filter((s) => (s[clave] || '') === valor).length;
+    expect(filas('Distribución por prioridad')).toContain(`Alta${total('prioridad', 'Alta')}`);
+    expect(filas('Distribución por prioridad')).toContain(`Sin clasificar${total('prioridad', '')}`);
+    expect(filas('Distribución por responsable')).toContain(`Diego Morales${total('responsable', 'Diego Morales')}`);
+    expect(panel('Carga por categoría')).toBeInTheDocument();
+  });
+
+  it('sin casos atendidos el tiempo promedio es "Sin datos"', async () => {
+    const { container } = renderDashboard();
+    await screen.findByText('Tiempo promedio de atención');
+    const [desde] = container.querySelectorAll('.dashboard-filtros input[type="date"]');
+    fireEvent.change(desde, { target: { value: '2099-01-01' } });
+    expect(kpi('Tiempo promedio de atención')).toHaveTextContent('Sin datos');
   });
 
   it('filtros: por prioridad recalcula el total y "Limpiar filtros" lo restablece', async () => {

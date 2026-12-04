@@ -61,4 +61,11 @@ export const CALIFICACION = {
   maxComentario: 500,
   // RN-017: se puede calificar hasta 168 horas calendario después del cierre
   horasPlazoTrasCierre: 168,
+  etiquetas: {
+    1: 'Muy insatisfecho',
+    2: 'Insatisfecho',
+    3: 'Neutral',
+    4: 'Satisfecho',
+    5: 'Muy satisfecho',
+  },
 };

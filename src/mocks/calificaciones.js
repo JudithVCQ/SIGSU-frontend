@@ -41,9 +41,13 @@ export function editarCalificacionMock(solicitudId, datos) {
   return guardarVersion(solicitudId, datos);
 }
 
-/** Resumen para el dashboard: promedio de las notas vigentes, general y por técnico. */
-export function getResumenCalificacionesMock() {
-  const vigentes = [...historiales].map(([id, versiones]) => ({
+/**
+ * Resumen para el dashboard: promedio de las notas vigentes, general y por técnico.
+ * `solicitudIds` limita el resumen a los casos que pasan los filtros del dashboard.
+ */
+export function getResumenCalificacionesMock(solicitudIds) {
+  const incluidas = solicitudIds ? new Set(solicitudIds.map(Number)) : null;
+  const vigentes = [...historiales].filter(([id]) => !incluidas || incluidas.has(id)).map(([id, versiones]) => ({
     nota: versiones[versiones.length - 1].nota,
     responsable: solicitudMock(id)?.responsable || 'Sin asignar',
   }));

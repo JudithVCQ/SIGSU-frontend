@@ -41,7 +41,7 @@ export default function RequestTable({
     ? <Badge type="closed">Cerrada · Duplicada</Badge>
     : <Badge texto={status} />);
 
-  // Siguiente paso + "Ver detalle"; el menú "⋯" solo si tiene dos opciones o más
+  // Siguiente paso + "Ver detalle"; acciones extra como ícono (una) o menú "⋯" (dos o más)
   const renderAcciones = (r, code) => {
     const { principal = null, menu = [] } = getAcciones ? getAcciones(r) : {};
     return (

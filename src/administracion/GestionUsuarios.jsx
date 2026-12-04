@@ -100,7 +100,7 @@ export default function GestionUsuarios() {
   };
 
   // El vínculo con la universidad solo se muestra para solicitantes
-  const getVinculo = (u) => (u.rol === ROLES.SOLICITANTE ? u.vinculo : '');
+  const nombreVisible = (u) => (u.rol === ROLES.SOLICITANTE ? nombreConVinculo(u.nombre, u.vinculo) : u.nombre);
 
   // Iniciales para avatar
   const getInitials = (name) => {
@@ -334,7 +334,7 @@ export default function GestionUsuarios() {
                           </div>
                           <div className="user-info">
                             <strong>
-                              {nombreConVinculo(u.nombre, getVinculo(u))}
+                              {nombreVisible(u)}
                               {isCurrent && <span className="self-badge">Tú</span>}
                             </strong>
                             <small>ID: {u.id}</small>
@@ -409,7 +409,7 @@ export default function GestionUsuarios() {
                       </div>
                       <div className="user-info">
                         <strong>
-                          {nombreConVinculo(u.nombre, getVinculo(u))}
+                          {nombreVisible(u)}
                           {isCurrent && <span className="self-badge">Tú</span>}
                         </strong>
                         <small>{u.correo}</small>

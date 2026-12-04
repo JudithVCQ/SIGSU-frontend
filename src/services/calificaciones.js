@@ -108,10 +108,10 @@ export async function editar(solicitudId, datos) {
  * @returns {Promise<{ promedio: number|null, total: number,
  *   porTecnico: Array<{ responsable: string, promedio: number, total: number }> }>}
  */
-export async function getResumenCalificaciones() {
+export async function getResumenCalificaciones({ solicitudIds } = {}) {
   if (USE_MOCKS) {
     const { getResumenCalificacionesMock } = await cargarMock();
-    const resumen = getResumenCalificacionesMock();
+    const resumen = getResumenCalificacionesMock(solicitudIds);
     return {
       ...resumen,
       porTecnico: [...resumen.porTecnico].sort((a, b) => b.promedio - a.promedio || b.total - a.total),

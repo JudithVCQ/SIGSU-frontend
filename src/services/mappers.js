@@ -428,7 +428,7 @@ export function mapDashboard(d) {
     atendidas:                  d.atendidas ?? 0,
     vencidas:                   d.vencidas ?? 0,
     porcentajeResuelto:         d.porcentajeResuelto ?? 0,
-    tiempoPromedioAtencionHoras: d.tiempoPromedioAtencionHoras ?? 0,
+    tiempoPromedioAtencionHoras: d.tiempoPromedioAtencionHoras ?? null, // null = sin datos, no 0 h
     porCategoria:               (d.porCategoria  ?? []).map(mapIndicador),
     porPrioridad:               (d.porPrioridad  ?? []).map(mapIndicador),
     porResponsable:             (d.porResponsable ?? []).map(mapIndicador),
@@ -444,6 +444,7 @@ function mapResumenCalificaciones(d) {
     total:      d.totalCalificaciones,
     calificadas: d.totalCalificadas ?? d.totalCalificaciones,
     atendidas:  d.totalAtendidas ?? d.atendidas ?? 0,
+    participacion: d.porcentajeParticipacion ?? null,
     porTecnico: (d.calificacionPorResponsable ?? [])
       .map((r) => ({
         responsable: r.tecnicoNombre || 'Sin asignar',
