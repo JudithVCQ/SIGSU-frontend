@@ -19,6 +19,7 @@ import MisAsignaciones from '../solicitudes/MisAsignaciones';
 import AtencionSolicitud from '../solicitudes/AtencionSolicitud';
 import GestionUsuarios from '../administracion/GestionUsuarios';
 import GestionCatalogos from '../administracion/GestionCatalogos';
+import RevisionesCalificacion from '../solicitudes/RevisionesCalificacion';
 
 export default function AppRoutes() {
   const { user } = useAuth();
@@ -42,6 +43,7 @@ export default function AppRoutes() {
             <Route path="/supervisor/asignacion" element={<AsignarTecnico />} />
             <Route path="/supervisor/solicitudes/:id/asignar" element={<AsignarTecnico />} />
             <Route path="/supervisor/solicitudes/:id/cerrar" element={<RevisarCerrar />} />
+            <Route path="/supervisor/revisiones" element={<RevisionesCalificacion />} />
           </Route>
           <Route element={<ProtectedRoute roles={[R.TECNICO]} />}>
             <Route path="/tecnico" element={<MisAsignaciones />} />

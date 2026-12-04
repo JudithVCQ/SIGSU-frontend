@@ -83,6 +83,12 @@ export function solicitudVencida(solicitud, ahora = new Date()) {
   return estaVencido(fecha, ahora instanceof Date ? ahora : new Date());
 }
 
+/** true si una revisión por calificación baja sigue abierta y pasó su `venceEn`. */
+export function revisionVencida(revision, ahora = new Date()) {
+  if (!revision || revision.cerradaEn) return false;
+  return estaVencido(aFecha(revision.venceEn), ahora);
+}
+
 /**
  * Vista previa del límite de resolución al clasificar (RN-012 y RN-013).
  * Es solo una estimación del front: el backend lo calcula y lo confirma al guardar.

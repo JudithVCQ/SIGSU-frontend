@@ -1,0 +1,27 @@
+/* Vista "Calificaciones bajas" */
+.enlace-codigo {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--primario);
+  font-family: var(--fuente-mono);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.celda-accion {
+  text-align: right;
+}
+
+.revision-vence {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 639px) {
+  .revisiones-panel .mobile-cards {
+    padding-top: 14px;
+  }
+}

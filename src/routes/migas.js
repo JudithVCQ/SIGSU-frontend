@@ -33,6 +33,7 @@ const PAGINAS = {
   '/supervisor': [AREAS[ROLES.SUPERVISOR], { label: 'Dashboard' }],
   '/supervisor/solicitudes': [AREAS[ROLES.SUPERVISOR], { label: 'Solicitudes', to: '/supervisor/solicitudes' }],
   '/supervisor/asignacion': [AREAS[ROLES.SUPERVISOR], { label: 'Asignación' }],
+  '/supervisor/revisiones': [AREAS[ROLES.SUPERVISOR], { label: 'Calificaciones bajas' }],
   '/tecnico': [AREAS[ROLES.TECNICO], { label: 'Mis asignaciones', to: '/tecnico' }],
   '/admin/usuarios': [AREAS[ROLES.ADMIN], { label: 'Usuarios' }],
   '/admin/catalogos': [AREAS[ROLES.ADMIN], { label: 'Catálogos' }],

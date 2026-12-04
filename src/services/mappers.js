@@ -115,6 +115,34 @@ export function mapCalificacion(c) {
 }
 
 /** ReaperturaResponse */
+export function mapRevision(r) {
+  if (!r) return null;
+  return {
+    id:              r.id,
+    solicitudId:     r.solicitudId ?? null,
+    solicitudCodigo: r.solicitudCodigo ?? '',
+    causa:           r.causa ?? '',
+    accion:          r.accion ?? '',
+    venceEn:         parseFechaBackend(r.venceEn),
+    creadoEn:        parseFechaBackend(r.creadoEn),
+    cerradaEn:       parseFechaBackend(r.cerradaEn),
+    supervisorNombre: r.supervisorNombre ?? '',
+  };
+}
+
+export function mapNotificacion(n) {
+  if (!n) return null;
+  return {
+    id:              n.id,
+    solicitudId:     n.solicitudId ?? null,
+    solicitudCodigo: n.solicitudCodigo ?? '',
+    tipoEvento:      n.tipoEvento ?? '',
+    mensaje:         n.mensaje ?? '',
+    leida:           Boolean(n.leida),
+    creadoEn:        parseFechaBackend(n.creadoEn),
+  };
+}
+
 export function mapReapertura(r) {
   if (!r) return null;
   return {

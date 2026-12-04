@@ -85,11 +85,13 @@ describe('nombreCorto', () => {
 
 /* ───────── Sidebar (modo API, para controlar la llamada) ───────── */
 
-async function cargarSidebar({ getSolicitudes } = {}) {
+async function cargarSidebar({ getSolicitudes, listarRevisiones } = {}) {
   vi.stubEnv('VITE_USE_MOCKS', 'false');
   vi.resetModules();
   const solicitudes = await import('../services/solicitudes.js');
   const spy = vi.spyOn(solicitudes, 'getSolicitudes').mockImplementation(getSolicitudes ?? (async () => lista));
+  const revisiones = await import('../services/revisiones.js');
+  vi.spyOn(revisiones, 'listar').mockImplementation(listarRevisiones ?? (async () => [{ id: 1 }, { id: 2 }, { id: 3 }]));
   const { default: Sidebar } = await import('../components/Sidebar.jsx');
   const { NAV_BY_ROLE } = await import('../routes/navConfig.js');
   return { Sidebar, NAV_BY_ROLE, spy };
@@ -137,11 +139,23 @@ describe('Sidebar', () => {
   });
 
   it('si la llamada falla, oculta los contadores', async () => {
-    const { Sidebar, NAV_BY_ROLE, spy } = await cargarSidebar({ getSolicitudes: async () => { throw new Error('caído'); } });
+    const caido = async () => { throw new Error('caído'); };
+    const { Sidebar, NAV_BY_ROLE, spy } = await cargarSidebar({ getSolicitudes: caido, listarRevisiones: caido });
     const { container } = renderSidebar(Sidebar, NAV_BY_ROLE, 'SUPERVISOR');
     await waitFor(() => expect(spy).toHaveBeenCalled());
     expect(container.querySelector('.nav-count')).toBeNull();
     expect(screen.getByRole('link', { name: 'Sin clasificar' })).toBeInTheDocument();
+  });
+
+  it('supervisor: "Calificaciones bajas" va en Vistas rápidas con las revisiones abiertas', async () => {
+    const { Sidebar, NAV_BY_ROLE } = await cargarSidebar();
+    renderSidebar(Sidebar, NAV_BY_ROLE, 'SUPERVISOR', { ruta: '/supervisor/revisiones' });
+    const vistas = screen.getByRole('group', { name: 'Vistas rápidas' });
+    const enlace = within(vistas).getByRole('link', { name: /Calificaciones bajas/ });
+    expect(enlace).toHaveAttribute('href', '/supervisor/revisiones');
+    expect(enlace).toHaveAttribute('aria-current', 'page');
+    await waitFor(() => expect(enlace).toHaveTextContent('Calificaciones bajas3 abiertas'));
+    expect(within(screen.getByRole('group', { name: 'General' })).queryByText('Calificaciones bajas')).toBeNull();
   });
 
   it('solicitante: botón principal "Nueva solicitud" arriba, sin repetirlo en General', async () => {
@@ -170,11 +184,11 @@ describe('Sidebar', () => {
     expect(screen.getByRole('link', { name: 'Solicitudes' })).not.toHaveAttribute('aria-current');
   });
 
-  it('pie: sin notificaciones, nombre corto con el nombre completo como título, rol y cerrar sesión', async () => {
+  it('pie: la campana vive en la barra superior; nombre corto, título completo, rol y cerrar sesión', async () => {
     const { Sidebar, NAV_BY_ROLE } = await cargarSidebar();
     const logout = vi.fn();
     renderSidebar(Sidebar, NAV_BY_ROLE, 'SUPERVISOR', { logout });
-    expect(screen.queryByRole('button', { name: 'Notificaciones' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Notificaciones/ })).toBeNull();
     const nombre = screen.getByText('Ana López');
     expect(nombre).toHaveAttribute('title', 'Ana María López García');
     expect(screen.getByText('Supervisor')).toBeInTheDocument();

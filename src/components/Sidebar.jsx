@@ -8,6 +8,8 @@
  * - Secciones "General" (opciones del rol) y "Vistas rápidas" (listas filtradas por ?vista=).
  * - Contadores de vistas rápidas: una sola llamada al montar (la misma que hace la lista);
  *   si falla, no se muestran.
+ * - Supervisor: las opciones `enVistas` (calificaciones bajas) van en "Vistas rápidas"
+ *   con su propio contador de abiertas.
  * - Abajo: el usuario (nombre corto, rol) con cerrar sesión.
  * - Contraído: solo íconos; el nombre aparece como tooltip al pasar el mouse o con el foco.
  */
@@ -16,10 +18,11 @@ import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ROLE_LABEL, ROLES } from '../config/constants';
 import { nombreCorto, iniciales } from '../config/usuario';
 import { VISTAS_RAPIDAS, rutaDeVista, contarPorVista, cargarListaBase } from '../routes/vistasRapidas';
+import { listar as listarRevisiones, EVENTO_REVISIONES } from '../services/revisiones.js';
 import Icon from './Icon';
 import Logo from './Logo';
 
-function ItemNav({ to, icon, label, activo, contraido, contador }) {
+function ItemNav({ to, icon, label, activo, contraido, contador, unidad = 'solicitudes' }) {
   const tooltip = contador != null ? `${label} (${contador})` : label;
   return (
     <Link
@@ -33,7 +36,7 @@ function ItemNav({ to, icon, label, activo, contraido, contador }) {
       {contador != null && (
         <span className="nav-count">
           {contador}
-          <span className="sr-only"> solicitudes</span>
+          <span className="sr-only"> {unidad}</span>
         </span>
       )}
     </Link>
@@ -66,7 +69,25 @@ const Sidebar = forwardRef(function Sidebar(
   }, [rol, user?.id]);
 
   const principal = items.find((i) => i.principal);
-  const generales = items.filter((i) => !i.principal);
+  const generales = items.filter((i) => !i.principal && !i.enVistas);
+  const enVistas = items.filter((i) => i.enVistas);
+
+  // Revisiones abiertas: al montar y cada vez que se cierra una
+  const [abiertas, setAbiertas] = useState(null);
+  const tieneRevisiones = enVistas.length > 0;
+  useEffect(() => {
+    if (!tieneRevisiones) return undefined;
+    let vigente = true;
+    const contar = () => listarRevisiones()
+      .then((lista) => { if (vigente) setAbiertas(lista.length); })
+      .catch(() => { if (vigente) setAbiertas(null); });
+    contar();
+    window.addEventListener(EVENTO_REVISIONES, contar);
+    return () => {
+      vigente = false;
+      window.removeEventListener(EVENTO_REVISIONES, contar);
+    };
+  }, [tieneRevisiones]);
   const esActivoGeneral = (to) =>
     pathname === to && !(configVistas && to === configVistas.ruta && vistaActual);
 
@@ -144,6 +165,18 @@ const Sidebar = forwardRef(function Sidebar(
                   activo={pathname === configVistas.ruta && vistaActual === v.id}
                   contraido={contraido}
                   contador={conteos ? conteos[v.id] : null}
+                />
+              ))}
+              {enVistas.map((item) => (
+                <ItemNav
+                  key={item.to}
+                  to={item.to}
+                  icon={item.icon}
+                  label={item.label}
+                  activo={pathname === item.to}
+                  contraido={contraido}
+                  contador={abiertas}
+                  unidad="abiertas"
                 />
               ))}
             </div>
