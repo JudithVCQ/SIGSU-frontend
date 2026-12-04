@@ -22,6 +22,10 @@ import EvidenciasGaleria from '../components/EvidenciasGaleria';
 import ActividadSolicitud, { construirActividad, FormularioActividad } from '../components/ActividadSolicitud';
 import SolicitudesSolicitantePanel from '../components/SolicitudesSolicitantePanel';
 import CalificacionServicio from '../components/CalificacionServicio';
+import ConfirmModal from '../components/ConfirmModal';
+import { useToast } from '../components/Toast';
+import { solicitar as solicitarReapertura } from '../services/reaperturas.js';
+import { mensajeBackend } from './mensajeBackend';
 import { nombreConVinculo } from '../utils/nombreConVinculo';
 import './solicitudes.css';
 
@@ -43,6 +47,9 @@ export default function DetalleSolicitud() {
   const [errHist,     setErrHist]     = useState('');
   const [nuevoComentario, setNuevoComentario] = useState('');
   const [sendingComment,  setSendingComment]  = useState(false);
+  const [modalReapertura, setModalReapertura] = useState(false);
+  const [reabriendo,      setReabriendo]      = useState(false);
+  const toast = useToast();
 
   // Seguimientos, evidencias e historial: cada uno falla por separado y se puede reintentar
   const cargarAnidados = useCallback((solicitudId) => {
@@ -107,6 +114,20 @@ export default function DetalleSolicitud() {
     }
   };
 
+  const handleReapertura = async () => {
+    setModalReapertura(false);
+    setReabriendo(true);
+    try {
+      await solicitarReapertura(solicitud.id);
+      setSolicitud((prev) => ({ ...prev, reaperturaPendiente: true }));
+      toast.success('Reapertura solicitada.');
+    } catch (err) {
+      toast.error(mensajeBackend(err, 'No se pudo solicitar la reapertura.'));
+    } finally {
+      setReabriendo(false);
+    }
+  };
+
   if (loading) return <div className="narrow-page"><SkeletonDetalle /></div>;
   if (errSol)  return (
     <div className="narrow-page">
@@ -134,6 +155,7 @@ export default function DetalleSolicitud() {
   );
 
   const estadoUi  = solicitud.estado ?? '';
+  const puedeReabrir = esDuenoSolicitud && solicitud.estadoApi === 'RESUELTA' && !solicitud.reaperturaPendiente;
 
   const getBackPath = () => {
     if (isSupervisor) return '/supervisor/solicitudes';
@@ -192,6 +214,12 @@ export default function DetalleSolicitud() {
           <p>Registrada el {solicitud.fecha || formatFechaVisual(solicitud.creadoEn)}</p>
         </div>
 
+        {puedeReabrir && (
+          <Button variant="secondary" onClick={() => setModalReapertura(true)} disabled={reabriendo}>
+            {reabriendo ? 'Enviando…' : 'Solicitar reapertura'}
+          </Button>
+        )}
+
         {/* Acción del rol según el estado del ciclo */}
         {isSupervisor && (() => {
           const e = solicitud.estadoApi ?? (
@@ -241,6 +269,23 @@ export default function DetalleSolicitud() {
           return null;
         })()}
       </div>
+
+      {isSolicitante && solicitud.reaperturaPendiente && (
+        <p className="aviso-neutro" role="status">
+          Reapertura solicitada. El supervisor la está revisando.
+        </p>
+      )}
+
+      <ConfirmModal
+        isOpen={modalReapertura}
+        title="¿Solicitar la reapertura?"
+        message="El caso volverá al supervisor, que revisará tu pedido y decidirá si se reabre para seguir atendiéndolo."
+        confirmText="Solicitar reapertura"
+        cancelText="Cancelar"
+        isDestructive={false}
+        onConfirm={handleReapertura}
+        onCancel={() => setModalReapertura(false)}
+      />
 
       <div className="detail-grid">
         <main className="detail-main">
