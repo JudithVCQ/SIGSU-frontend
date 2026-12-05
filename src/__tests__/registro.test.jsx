@@ -97,7 +97,7 @@ describe('RegistroPage', () => {
     expect(campo('Contraseña')).toHaveAttribute('autocomplete', 'new-password');
     expect(campo('Confirmar contraseña')).toHaveAttribute('autocomplete', 'new-password');
     const opciones = within(campo('Vínculo con la universidad')).getAllByRole('option');
-    expect(opciones.map((o) => o.textContent).slice(1)).toEqual(['Estudiante', 'Docente', 'Administrativo']);
+    expect(opciones.map((o) => o.textContent).slice(1)).toEqual(['Estudiante', 'Docente', 'Personal administrativo']);
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Mostrar contraseña' })[0]);
     expect(campo('Contraseña')).toHaveAttribute('type', 'text');
@@ -156,7 +156,7 @@ describe('RegistroPage', () => {
 
 describe('vínculo del solicitante', () => {
   it('los mappers lo traducen en el usuario y en la solicitud', () => {
-    expect(mapUsuario({ id: 1, vinculo: 'ADMINISTRATIVO' }).vinculo).toBe('Administrativo');
+    expect(mapUsuario({ id: 1, vinculo: 'ADMINISTRATIVO' }).vinculo).toBe('Personal administrativo');
     expect(mapUsuario({ id: 1 }).vinculo).toBe('');
     expect(mapSolicitud({ id: 1, vinculoSolicitante: 'ESTUDIANTE' }).vinculoSolicitante).toBe('Estudiante');
     expect(mapSolicitud({ id: 1 }).vinculoSolicitante).toBe('');

@@ -1,4 +1,6 @@
 // TEMPORAL: usuarios simulados (modo mocks). Mismo formato que UsuarioResponse.
+import { VINCULOS } from '../config/constants.js';
+
 const USUARIOS_BASE = [
   { id: 101, nombres: 'Camila', apellidos: 'Rojas',   correo: 'camila.rojas@universidad.edu',  vinculo: 'ESTUDIANTE' },
   { id: 102, nombres: 'Luis',   apellidos: 'Torres',  correo: 'luis.torres@universidad.edu',   vinculo: 'DOCENTE' },
@@ -9,14 +11,11 @@ const USUARIOS_BASE = [
   { id: 107, nombres: 'Carlos', apellidos: 'Gómez',   correo: 'carlos.gomez@universidad.edu',  vinculo: 'ESTUDIANTE' },
 ].map((u) => ({ rol: 'SOLICITANTE', activo: true, areaId: null, ...u }));
 
-// Vínculo ya traducido, como lo deja el mapper en la solicitud (vinculoSolicitante)
-const TEXTO_VINCULO = { ESTUDIANTE: 'Estudiante', DOCENTE: 'Docente', ADMINISTRATIVO: 'Administrativo' };
-
 let usuarios = [...USUARIOS_BASE];
 
 export function vinculoDeUsuarioMock(id) {
   const u = USUARIOS_BASE.find((x) => x.id === id);
-  return u ? TEXTO_VINCULO[u.vinculo] : '';
+  return u ? VINCULOS[u.vinculo] : '';
 }
 
 /** Alta pública: rechaza un correo repetido como lo haría el backend (409). */
