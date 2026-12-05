@@ -47,20 +47,41 @@ describe('Calificaciones bajas', () => {
     const confirmar = within(dialogo).getByRole('button', { name: 'Cerrar revisión' });
     fireEvent.click(confirmar);
     expect(within(dialogo).getByText('Describe la causa.')).toBeInTheDocument();
-    expect(within(dialogo).getByText('Describe la acción correctiva.')).toBeInTheDocument();
+    expect(within(dialogo).getByText('Describe la acción correctiva o la justificación.')).toBeInTheDocument();
     expect(spy).not.toHaveBeenCalled();
 
     const causa = within(dialogo).getByLabelText('Causa *');
     expect(causa).toHaveAttribute('maxlength', '250');
     fireEvent.change(causa, { target: { value: 'Atención tardía' } });
     expect(within(dialogo).getByText('15/250')).toBeInTheDocument();
-    fireEvent.change(within(dialogo).getByLabelText('Acción correctiva *'), { target: { value: 'Reasignar turnos' } });
+    fireEvent.change(within(dialogo).getByLabelText('Acción correctiva o justificación *'), { target: { value: 'Reasignar turnos' } });
     fireEvent.click(confirmar);
 
     expect(await screen.findByRole('status')).toHaveTextContent('Revisión cerrada.');
     expect(spy).toHaveBeenCalledWith(1, { causa: 'Atención tardía', accion: 'Reasignar turnos' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(filas(await tabla())).toHaveLength(1);
+  });
+
+  it('RN-019: el campo admite una acción correctiva o una justificación de no intervención', async () => {
+    const spy = vi.spyOn(revisiones, 'cerrar');
+    renderizar();
+    const region = await tabla();
+    fireEvent.click(within(filas(region)[0]).getByRole('button', { name: 'Cerrar revisión' }));
+    const dialogo = screen.getByRole('dialog', { name: 'Cerrar revisión de SIG-00102' });
+
+    expect(within(dialogo).getByText('Acción correctiva o justificación *')).toBeInTheDocument();
+    expect(within(dialogo).queryByText('Acción correctiva *')).not.toBeInTheDocument();
+
+    fireEvent.change(within(dialogo).getByLabelText('Causa *'), { target: { value: 'Expectativa fuera del alcance' } });
+    fireEvent.change(within(dialogo).getByLabelText('Acción correctiva o justificación *'), {
+      target: { value: 'No se interviene: el servicio se prestó según lo acordado' },
+    });
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Cerrar revisión' }));
+    await waitFor(() => expect(spy).toHaveBeenCalledWith(1, {
+      causa: 'Expectativa fuera del alcance',
+      accion: 'No se interviene: el servicio se prestó según lo acordado',
+    }));
   });
 
   it('sin revisiones abiertas muestra el estado vacío', async () => {

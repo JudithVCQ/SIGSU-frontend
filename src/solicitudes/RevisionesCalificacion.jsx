@@ -87,7 +87,8 @@ function ModalCierre({ revision, onCancelar, onCerrada }) {
         <small className="muted-note">{causa.length}/{MAX_CAUSA}</small>
       </div>
       <div className={`field${errores.accion ? ' field-error' : ''}`}>
-        <label className="field-label" htmlFor="revision-accion">Acción correctiva *</label>
+        {/* RN-019: acción correctiva o justificación de no intervención */}
+        <label className="field-label" htmlFor="revision-accion">Acción correctiva o justificación *</label>
         <textarea
           id="revision-accion"
           value={accion}

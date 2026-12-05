@@ -21,7 +21,7 @@ export function validarCierre({ causa = '', accion = '' } = {}) {
   const errores = {};
   if (!causa.trim()) errores.causa = 'Describe la causa.';
   else if (causa.trim().length > MAX_CAUSA) errores.causa = `La causa admite hasta ${MAX_CAUSA} caracteres.`;
-  if (!accion.trim()) errores.accion = 'Describe la acción correctiva.';
+  if (!accion.trim()) errores.accion = 'Describe la acción correctiva o la justificación.';
   return errores;
 }
 
