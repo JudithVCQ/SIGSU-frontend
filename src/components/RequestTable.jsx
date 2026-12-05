@@ -3,7 +3,7 @@ import { tarjetaClicable } from './tarjetaClicable';
 import Badge from './Badge';
 import Button from './Button';
 import AccionesFila from './AccionesFila';
-import { solicitudVencida } from '../utils/plazoSolicitud';
+import { describirVencimiento } from '../utils/plazoSolicitud';
 
 export default function RequestTable({
   requests = [],
@@ -40,6 +40,13 @@ export default function RequestTable({
   const estadoUi = (r, status) => (r.tipoCierre === 'DUPLICADA'
     ? <Badge type="closed">Cerrada · Duplicada</Badge>
     : <Badge texto={status} />);
+
+  // Vencida (RF-034): la etiqueta lleva como title el retraso y el plazo incumplido
+  const etiquetaVencida = (r) => {
+    if (!mostrarVencidas) return null;
+    const v = describirVencimiento(r);
+    return v ? <span className="vencida-etiqueta" title={v.titulo}><Badge texto="Vencida" /></span> : null;
+  };
 
   // Siguiente paso + "Ver detalle"; acciones extra como ícono (una) o menú "⋯" (dos o más)
   const renderAcciones = (r, code) => {
@@ -103,7 +110,7 @@ export default function RequestTable({
                   <td>
                     <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                       {estadoUi(r, status)}
-                      {mostrarVencidas && solicitudVencida(r) && <Badge texto="Vencida" />}
+                      {etiquetaVencida(r)}
                     </div>
                   </td>
                   <td>{prioridadUi(priority)}</td>
@@ -145,7 +152,7 @@ export default function RequestTable({
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                   {estadoUi(r, status)}
-                  {mostrarVencidas && solicitudVencida(r) && <Badge texto="Vencida" />}
+                  {etiquetaVencida(r)}
                 </div>
               </div>
               <h3>{title}</h3>

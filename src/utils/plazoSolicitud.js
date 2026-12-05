@@ -10,7 +10,7 @@
  * Vencer solo alerta (RN-014): no cambia el estado.
  */
 import { ESTADO_UI_TO_API } from '../services/mappers';
-import { obtenerFechaRegistro, textoRestante } from '../config/vigencia';
+import { obtenerFechaRegistro, textoRestante, formatearFechaHoraLima } from '../config/vigencia';
 import {
   PRIORIDAD_POR_DEFECTO,
   codigoPrioridad,
@@ -90,6 +90,29 @@ export function solicitudVencida(solicitud, ahora = new Date()) {
   return estaVencido(fecha, ahora instanceof Date ? ahora : new Date());
 }
 
+/** "Vencida hace 3,5 h hábiles"; con menos de una hora hábil, "Vencida hace menos de 1 h hábil". */
+export function textoRetraso(horas) {
+  const valor = formatearHoras(horas ?? 0);
+  if (valor === '0') return 'Vencida hace menos de 1 h hábil';
+  return `Vencida hace ${valor} h ${valor === '1' ? 'hábil' : 'hábiles'}`;
+}
+
+/**
+ * Detalle de una solicitud vencida (RF-034): el plazo incumplido (límite de resolución)
+ * y el retraso en horas hábiles desde ese límite hasta `ahora` (horasHabilesEntre).
+ * Usa la misma regla que solicitudVencida; null si no está vencida.
+ * @returns {null | { limite: Date, horasRetraso: number, texto: string, plazoIncumplido: string, titulo: string }}
+ */
+export function describirVencimiento(solicitud, ahora = new Date()) {
+  const momento = ahora instanceof Date ? ahora : new Date();
+  if (!solicitudVencida(solicitud, momento)) return null;
+  const { fecha } = limiteResolucion(solicitud);
+  const horasRetraso = horasHabilesEntre(fecha, momento) ?? 0;
+  const texto = textoRetraso(horasRetraso);
+  const plazoIncumplido = `Plazo incumplido: resolución hasta ${formatearFechaHoraLima(fecha)} (hora de Lima)`;
+  return { limite: fecha, horasRetraso, texto, plazoIncumplido, titulo: `${texto}. ${plazoIncumplido}` };
+}
+
 /** true si una revisión por calificación baja sigue abierta y pasó su `venceEn`. */
 export function revisionVencida(revision, ahora = new Date()) {
   if (!revision || revision.cerradaEn) return false;
@@ -127,7 +150,9 @@ export function estimarLimiteClasificacion(solicitud, prioridad) {
  * @returns {null | {
  *   tipo: 'revision'|'resolucion'|'finalizada'|'no-definido',
  *   fecha: Date|null, calculado: boolean, vencido: boolean,
- *   texto: string, horasReales: number|null }}
+ *   texto: string, horasReales: number|null, horasRetraso?: number|null, titulo?: string }}
+ *   En una vencida (resolución), `texto` es "Vencida hace X h hábiles" y `titulo` agrega el
+ *   plazo incumplido.
  *   null si no hay datos para mostrar nada (la UI oculta el plazo).
  */
 export function describirPlazoSolicitud(solicitud, ahora = new Date()) {
@@ -170,13 +195,16 @@ export function describirPlazoSolicitud(solicitud, ahora = new Date()) {
   }
   if (!limite.fecha) return null;
 
-  const vencido = solicitudVencida(solicitud, ahora);
+  // Vencida (RF-034): el texto dice cuánto lleva de retraso en horas hábiles
+  const vencimiento = describirVencimiento(solicitud, ahora);
   return {
     tipo: 'resolucion',
     fecha: limite.fecha,
     calculado: limite.calculado,
-    vencido,
-    texto: vencido ? 'Plazo vencido' : textoRestante(limite.fecha, ahora),
+    vencido: Boolean(vencimiento),
+    texto: vencimiento ? vencimiento.texto : textoRestante(limite.fecha, ahora),
     horasReales: null,
+    horasRetraso: vencimiento ? vencimiento.horasRetraso : null,
+    titulo: vencimiento ? vencimiento.titulo : '',
   };
 }

@@ -288,6 +288,7 @@ export default function BandejaSolicitudes() {
             requests={paged}
             onOpen={(code) => navigate(`/solicitudes/${code}`)}
             getAcciones={getAcciones}
+            mostrarVencidas
           />
         )}
 
