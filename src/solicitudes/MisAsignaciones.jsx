@@ -10,6 +10,7 @@ import KpiCard from '../components/KpiCard';
 import FormSelect from '../components/FormSelect';
 import Badge from '../components/Badge';
 import { tarjetaClicable } from '../components/tarjetaClicable';
+import AccionesFila from '../components/AccionesFila';
 import PlazoSolicitud from '../components/PlazoSolicitud';
 import Icon from '../components/Icon';
 import Pagination, { usePaginacion } from '../components/Pagination';
@@ -178,13 +179,13 @@ export default function MisAsignaciones() {
                       <td className="col-secundaria">{r.fecha}</td>
                       <td><PlazoSolicitud solicitud={r} variant="inline" fallback="—" /></td>
                       <td className="act">
-                        <Button
-                          variant={isPrimaryAction(r) ? 'primary' : 'secondary'}
-                          size="sm"
-                          onClick={() => navigate(`/tecnico/atencion/${r.codigo}`)}
-                        >
-                          {getActionLabel(r)}
-                        </Button>
+                        <AccionesFila
+                          codigo={r.codigo}
+                          principal={isPrimaryAction(r)
+                            ? { label: getActionLabel(r), onClick: () => navigate(`/tecnico/atencion/${r.codigo}`) }
+                            : null}
+                          onVer={() => navigate(`/tecnico/atencion/${r.codigo}`)}
+                        />
                       </td>
                     </tr>
                   ))}

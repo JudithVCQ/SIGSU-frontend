@@ -37,6 +37,12 @@ describe('migasDePan', () => {
     expect(etiquetas(migasDePan('/solicitante/nueva', '', 'SOLICITANTE'))).toEqual(['Mi espacio', 'Nueva solicitud']);
   });
 
+  it('revisiones de calificaciones bajas: la miga dice "Revisiones", como el sidebar', async () => {
+    expect(etiquetas(migasDePan('/supervisor/revisiones', '', 'SUPERVISOR'))).toEqual(['Supervisión', 'Revisiones']);
+    const { NAV_BY_ROLE } = await import('../routes/navConfig.js');
+    expect(NAV_BY_ROLE.SUPERVISOR.find((i) => i.to === '/supervisor/revisiones').label).toBe('Revisiones');
+  });
+
   it('la última miga no tiene enlace y las anteriores sí', () => {
     const migas = migasDePan('/supervisor/solicitudes', '?vista=por-cerrar', 'SUPERVISOR');
     expect(migas.at(-1).to).toBeUndefined();
@@ -69,10 +75,10 @@ describe('Header', () => {
     expect(nav).toHaveTextContent('Supervisión›Solicitudes›SOL-2026-000007');
   });
 
-  it('ya no muestra usuario, cerrar sesión ni notificaciones', () => {
+  it('no muestra el usuario ni cerrar sesión, y sin usuario tampoco la campana', () => {
     renderHeader('/supervisor', 'SUPERVISOR');
     expect(screen.queryByRole('button', { name: 'Cerrar sesión' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Notificaciones' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Notificaciones/ })).toBeNull();
     expect(screen.queryByText('SIGSU')).toBeNull();
   });
 });

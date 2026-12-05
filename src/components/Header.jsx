@@ -1,13 +1,14 @@
 /**
  * Header.jsx — Barra superior: muestra la ruta de navegación de la página actual.
- * El usuario y cerrar sesión están en el sidebar.
+ * El usuario y cerrar sesión están en el sidebar; las notificaciones, a la derecha.
  */
 import { Fragment } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { migasDePan } from '../routes/migas';
 import Icon from './Icon';
+import CampanaNotificaciones from './CampanaNotificaciones';
 
-export default function Header({ rol, onAbrirMenu, menuAbierto = false }) {
+export default function Header({ rol, usuario, onAbrirMenu, menuAbierto = false }) {
   const { pathname, search } = useLocation();
   const migas = migasDePan(pathname, search, rol);
 
@@ -44,6 +45,7 @@ export default function Header({ rol, onAbrirMenu, menuAbierto = false }) {
           })}
         </ol>
       </nav>
+      {usuario && <CampanaNotificaciones usuario={usuario} />}
     </header>
   );
 }

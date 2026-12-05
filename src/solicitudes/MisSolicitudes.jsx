@@ -9,12 +9,14 @@ import Button from '../components/Button';
 import FormSelect from '../components/FormSelect';
 import Badge from '../components/Badge';
 import { tarjetaClicable } from '../components/tarjetaClicable';
+import AccionesFila from '../components/AccionesFila';
 import Icon from '../components/Icon';
 import Pagination, { usePaginacion } from '../components/Pagination';
 import { SkeletonFilas } from '../components/Skeleton';
 import EmptyState from '../components/EmptyState';
 import ErrorState from '../components/ErrorState';
 import VistaRapidaChip from '../components/VistaRapidaChip';
+import EtiquetaCalificar from '../components/EtiquetaCalificar';
 import { buscarVista } from '../routes/vistasRapidas';
 import './solicitudes.css';
 
@@ -195,15 +197,18 @@ export default function MisSolicitudes() {
                           <strong>{r.codigo}</strong>
                           <span>{r.titulo}</span>
                         </div>
+                        <EtiquetaCalificar solicitud={r} />
                       </td>
                       <td className="col-secundaria">{r.categoria || '—'}</td>
                       <td><Badge texto={r.estado} /></td>
                       <td><Badge texto={r.prioridad || '—'} /></td>
                       <td className="col-secundaria">{r.fecha}</td>
                       <td className="act">
-                        <Button variant="secondary" size="sm" onClick={() => navigate(`/solicitudes/${r.codigo}`)}>
-                          Ver<span className="sr-only"> {r.codigo}</span>
-                        </Button>
+                        <AccionesFila
+                          codigo={r.codigo}
+                          onVer={() => navigate(`/solicitudes/${r.codigo}`)}
+                          conPaso={false}
+                        />
                       </td>
                     </tr>
                   ))}
@@ -226,6 +231,7 @@ export default function MisSolicitudes() {
                     <Badge texto={r.estado} />
                   </div>
                   <h3>{r.titulo}</h3>
+                  <EtiquetaCalificar solicitud={r} />
                   <div className="request-meta">
                     <div><small>Categoría</small><span>{r.categoria || '—'}</span></div>
                     <div><small>Prioridad</small><Badge texto={r.prioridad || '—'} /></div>

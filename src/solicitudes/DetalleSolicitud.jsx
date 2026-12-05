@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useParams, useNavigate, Navigate } from 'react-router-dom';
+import { useParams, useNavigate, Navigate, Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { ROLES, ESTADOS } from '../config/constants';
 import { getSolicitudByCodigo as getMock } from '../mocks/solicitudes';
@@ -16,12 +16,19 @@ import PlazoSolicitud from '../components/PlazoSolicitud';
 import Button from '../components/Button';
 import Icon from '../components/Icon';
 import { SkeletonDetalle } from '../components/Skeleton';
-import EmptyState from '../components/EmptyState';
 import ErrorState from '../components/ErrorState';
 import EvidenciasGaleria from '../components/EvidenciasGaleria';
 import ActividadSolicitud, { construirActividad, FormularioActividad } from '../components/ActividadSolicitud';
 import SolicitudesSolicitantePanel from '../components/SolicitudesSolicitantePanel';
 import CalificacionServicio from '../components/CalificacionServicio';
+import ConfirmModal from '../components/ConfirmModal';
+import { useToast } from '../components/Toast';
+import { solicitar as solicitarReapertura } from '../services/reaperturas.js';
+import { mensajeBackend } from './mensajeBackend';
+import { nombreConVinculo } from '../utils/nombreConVinculo';
+import ModalDuplicado from '../components/ModalDuplicado';
+import { estadoApiDe } from '../routes/vistasRapidas';
+import { esReasignable } from '../utils/reasignacion';
 import './solicitudes.css';
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
@@ -42,6 +49,10 @@ export default function DetalleSolicitud() {
   const [errHist,     setErrHist]     = useState('');
   const [nuevoComentario, setNuevoComentario] = useState('');
   const [sendingComment,  setSendingComment]  = useState(false);
+  const [modalReapertura, setModalReapertura] = useState(false);
+  const [reabriendo,      setReabriendo]      = useState(false);
+  const [principal,       setPrincipal]       = useState(null); // principal elegida para un duplicado
+  const toast = useToast();
 
   // Seguimientos, evidencias e historial: cada uno falla por separado y se puede reintentar
   const cargarAnidados = useCallback((solicitudId) => {
@@ -56,7 +67,7 @@ export default function DetalleSolicitud() {
   const cargar = useCallback(() => {
     if (USE_MOCKS) {
       const s = getMock(id);
-      setSolicitud(s);
+      setSolicitud(s ? { ...s } : s); // copia: así una recarga tras cambiarla se vuelve a pintar
       setSeguimientos(s?.comentarios ?? []);
       setEvidencias(s?.evidencias ?? []);
       // Timeline simulado (mocks no tienen historial real)
@@ -106,6 +117,20 @@ export default function DetalleSolicitud() {
     }
   };
 
+  const handleReapertura = async () => {
+    setModalReapertura(false);
+    setReabriendo(true);
+    try {
+      const reapertura = await solicitarReapertura(solicitud.id);
+      setSolicitud((prev) => ({ ...prev, reaperturaPendiente: true, reaperturaId: reapertura?.id ?? null }));
+      toast.success('Reapertura solicitada.');
+    } catch (err) {
+      toast.error(mensajeBackend(err, 'No se pudo solicitar la reapertura.'));
+    } finally {
+      setReabriendo(false);
+    }
+  };
+
   if (loading) return <div className="narrow-page"><SkeletonDetalle /></div>;
   if (errSol)  return (
     <div className="narrow-page">
@@ -133,6 +158,7 @@ export default function DetalleSolicitud() {
   );
 
   const estadoUi  = solicitud.estado ?? '';
+  const puedeReabrir = esDuenoSolicitud && solicitud.estadoApi === 'RESUELTA' && !solicitud.reaperturaPendiente;
 
   const getBackPath = () => {
     if (isSupervisor) return '/supervisor/solicitudes';
@@ -171,6 +197,10 @@ export default function DetalleSolicitud() {
     'Resuelta':      'El servicio fue completado. Gracias por reportarlo.',
     'Cerrada':       'La solicitud fue cerrada. El historial queda disponible.',
   };
+  // RESUELTA con una reapertura pendiente: el caso no está completado para el solicitante
+  const textoEstado = !esPersonal && estadoApiDe(solicitud) === 'RESUELTA' && solicitud.reaperturaPendiente
+    ? 'Pediste reabrir el caso. El supervisor lo está revisando.'
+    : textosEstado[estadoUi] ?? '';
   const pasoActual = ESTADOS.indexOf(estadoUi);
   const tieneResponsable = solicitud.responsable && solicitud.responsable !== 'Sin asignar';
 
@@ -182,14 +212,26 @@ export default function DetalleSolicitud() {
 
       <div className="detail-head">
         <div>
-          <div className="row wrap">
+          <div className="row wrap detail-etiquetas">
             <span className="code">{solicitud.codigo}</span>
             <Badge texto={estadoUi} />
             {solicitud.prioridad && <Badge texto={solicitud.prioridad} />}
           </div>
           <h1>{solicitud.titulo}</h1>
-          <p>Registrada el {solicitud.fecha || formatFechaVisual(solicitud.creadoEn)}</p>
+          <p className="detail-meta">
+            {[
+              `Registrada el ${(solicitud.fecha || formatFechaVisual(solicitud.creadoEn)).replace(',', '')}`,
+              nombreConVinculo(solicitud.solicitante, solicitud.vinculoSolicitante),
+              solicitud.ubicacion,
+            ].filter(Boolean).join(' · ')}
+          </p>
         </div>
+
+        {puedeReabrir && (
+          <Button variant="secondary" onClick={() => setModalReapertura(true)} disabled={reabriendo}>
+            {reabriendo ? 'Enviando…' : 'Solicitar reapertura'}
+          </Button>
+        )}
 
         {/* Acción del rol según el estado del ciclo */}
         {isSupervisor && (() => {
@@ -211,7 +253,7 @@ export default function DetalleSolicitud() {
           if (e === 'RESUELTA' || solicitud.estado === 'Resuelta') {
             return (
               <Button variant="primary" onClick={() => navigate(`/supervisor/solicitudes/${code}/cerrar`)}>
-                Revisar y cerrar
+                {solicitud.reaperturaPendiente ? 'Revisar reapertura' : 'Revisar y cerrar'}
               </Button>
             );
           }
@@ -237,13 +279,55 @@ export default function DetalleSolicitud() {
             );
           }
 
+          // RF-016: con técnico en Asignada o En atención se puede cambiar de responsable
+          if (esReasignable(solicitud)) {
+            return (
+              <Button variant="secondary" onClick={() => navigate(`/supervisor/solicitudes/${code}/asignar`)}>
+                Reasignar técnico
+              </Button>
+            );
+          }
+
           return null;
         })()}
       </div>
 
+      {solicitud.tipoCierre === 'DUPLICADA' && (
+        <p className="aviso-neutro aviso-duplicada">
+          <Icon name="alert" size={16} />
+          {solicitud.solicitudPrincipalCodigo ? (
+            <span>
+              Cerrada por ser duplicada de{' '}
+              <Link to={`/solicitudes/${encodeURIComponent(solicitud.solicitudPrincipalCodigo)}`}>
+                {solicitud.solicitudPrincipalCodigo}
+              </Link>
+            </span>
+          ) : (
+            <span>Cerrada por ser duplicada de otra solicitud</span>
+          )}
+        </p>
+      )}
+
+      {isSolicitante && solicitud.reaperturaPendiente && (
+        <p className="aviso-neutro" role="status">
+          Reapertura solicitada. El supervisor la está revisando.
+        </p>
+      )}
+
+      <ConfirmModal
+        isOpen={modalReapertura}
+        title="¿Solicitar la reapertura?"
+        message="El caso volverá al supervisor, que revisará tu pedido y decidirá si se reabre para seguir atendiéndolo."
+        confirmText="Solicitar reapertura"
+        cancelText="Cancelar"
+        isDestructive={false}
+        onConfirm={handleReapertura}
+        onCancel={() => setModalReapertura(false)}
+      />
+
       <div className="detail-grid">
         <main className="detail-main">
-          <section className="panel info-panel">
+          <section className="panel info-panel descripcion-panel">
             <h2>Descripción</h2>
             <div className="description">
               <p>{solicitud.descripcion || 'Sin descripción.'}</p>
@@ -254,7 +338,10 @@ export default function DetalleSolicitud() {
             <h2>Evidencias</h2>
             {errEvi && <ErrorState message={errEvi} onRetry={() => cargarAnidados(solicitud.id)} compact />}
             {evidencias.length === 0 && !errEvi ? (
-              <EmptyState icon="image" title="Sin evidencias" text="No se adjuntaron archivos a esta solicitud." compact />
+              <p className="sin-evidencias">
+                <Icon name="image" size={18} />
+                Sin evidencias
+              </p>
             ) : (
               <EvidenciasGaleria evidencias={evidencias} />
             )}
@@ -274,22 +361,25 @@ export default function DetalleSolicitud() {
             errores={[errHist, errSeg]}
             onReintentar={() => cargarAnidados(solicitud.id)}
           >
-            <FormularioActividad
-              valor={nuevoComentario}
-              onChange={setNuevoComentario}
-              onSubmit={handleSendComment}
-              enviando={sendingComment}
-              etiqueta="Escribir comentario"
-              placeholder="Escribe un comentario o actualización..."
-              boton={sendingComment ? 'Enviando…' : 'Comentar'}
-            />
+            {/* CERRADA es terminal: ya no se comenta */}
+            {estadoApiDe(solicitud) !== 'CERRADA' && (
+              <FormularioActividad
+                valor={nuevoComentario}
+                onChange={setNuevoComentario}
+                onSubmit={handleSendComment}
+                enviando={sendingComment}
+                etiqueta="Escribir comentario"
+                placeholder="Escribe un comentario o actualización..."
+                boton={sendingComment ? 'Enviando…' : 'Comentar'}
+              />
+            )}
           </ActividadSolicitud>
         </main>
 
         <aside className="detail-side">
           <section className="panel status-panel">
             <div className="card-label">ESTADO</div>
-            <p className="estado-texto">{textosEstado[estadoUi] ?? ''}</p>
+            <p className="estado-texto">{textoEstado}</p>
             <ol className="pasos" aria-label="Progreso de la solicitud">
               {ESTADOS.map((nombre, n) => (
                 <li
@@ -307,17 +397,6 @@ export default function DetalleSolicitud() {
             </div>
           </section>
 
-          <section className="panel info-panel datos-panel">
-            <h2>Datos</h2>
-            <dl className="datos-lista">
-              <div><dt>Solicitante</dt><dd>{solicitud.solicitante || '—'}</dd></div>
-              <div><dt>Categoría</dt><dd>{solicitud.categoria || '—'}</dd></div>
-              <div><dt>Área</dt><dd>{solicitud.area || '—'}</dd></div>
-              <div><dt>Prioridad</dt><dd>{solicitud.prioridad ? <Badge texto={solicitud.prioridad} /> : 'Sin clasificar'}</dd></div>
-              <div><dt>Ubicación</dt><dd>{solicitud.ubicacion || '—'}</dd></div>
-            </dl>
-          </section>
-
           <section className="panel contact-panel">
             <div className="card-label">RESPONSABLE</div>
             {tieneResponsable ? (
@@ -333,6 +412,17 @@ export default function DetalleSolicitud() {
             )}
           </section>
 
+          <section className="panel info-panel datos-panel">
+            <h2>Datos</h2>
+            <dl className="datos-lista">
+              <div><dt>Solicitante</dt><dd>{nombreConVinculo(solicitud.solicitante, solicitud.vinculoSolicitante) || '—'}</dd></div>
+              <div><dt>Categoría</dt><dd>{solicitud.categoria || '—'}</dd></div>
+              <div><dt>Área</dt><dd>{solicitud.area || '—'}</dd></div>
+              <div><dt>Prioridad</dt><dd>{solicitud.prioridad ? <Badge texto={solicitud.prioridad} /> : 'Sin clasificar'}</dd></div>
+              <div><dt>Ubicación</dt><dd>{solicitud.ubicacion || '—'}</dd></div>
+            </dl>
+          </section>
+
           {(isSolicitante || isSupervisor || isAdmin) && (
             <CalificacionServicio solicitud={solicitud} puedeCalificar={esDuenoSolicitud} />
           )}
@@ -341,11 +431,23 @@ export default function DetalleSolicitud() {
             <SolicitudesSolicitantePanel
               solicitanteId={solicitud.solicitanteId}
               solicitanteNombre={solicitud.solicitante}
+              solicitanteVinculo={solicitud.vinculoSolicitante}
               excluirSolicitudId={solicitud.id ?? solicitud.codigo ?? id}
+              // Cualquier estado abierto (incluida Resuelta); solo decide el supervisor
+              onMarcarDuplicada={isSupervisor && estadoApiDe(solicitud) !== 'CERRADA' ? setPrincipal : undefined}
             />
           )}
         </aside>
       </div>
+
+      {principal && (
+        <ModalDuplicado
+          solicitud={solicitud}
+          principal={principal}
+          onCancelar={() => setPrincipal(null)}
+          onConfirmado={() => { setPrincipal(null); cargar(); }}
+        />
+      )}
     </div>
   );
 }

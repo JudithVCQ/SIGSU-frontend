@@ -1,59 +1,65 @@
-// TEMPORAL: calificaciones simuladas. El backend aún no publica el endpoint de calificación.
+// TEMPORAL: calificaciones simuladas (modo mocks). Mismo formato que CalificacionResponse.
 import { getSolicitudesMock } from './solicitudes';
+import { CALIFICACIONES_SEMILLA, calificacionSemilla } from './calificacionesSemilla';
 
-function haceDias(diasAtras) {
-  const d = new Date();
-  d.setDate(d.getDate() - diasAtras);
-  return d.toISOString();
+const copiarSemillas = () => new Map(
+  Object.entries(CALIFICACIONES_SEMILLA).map(([id, versiones]) => [Number(id), [...versiones]]),
+);
+
+let historiales = copiarSemillas();
+
+const solicitudMock = (id) => getSolicitudesMock().find((s) => s.id === Number(id));
+
+const fallo = (status, message) => Object.assign(new Error(message), { status });
+
+export function consultarCalificacionMock(solicitudId) {
+  const versiones = historiales.get(Number(solicitudId));
+  if (!versiones?.length) return null;
+  return {
+    solicitudId: Number(solicitudId),
+    ...versiones[versiones.length - 1],
+    historial: [...versiones],
+  };
+}
+
+function guardarVersion(solicitudId, { nota, comentario }) {
+  const id = Number(solicitudId);
+  const version = { nota, comentario: comentario ?? '', creadoEn: new Date().toISOString() };
+  historiales.set(id, [...(historiales.get(id) ?? []), version]);
+  const solicitud = solicitudMock(id);
+  if (solicitud) solicitud.calificacion = { ...version };
+  return consultarCalificacionMock(id);
+}
+
+export function registrarCalificacionMock(solicitudId, datos) {
+  if (historiales.has(Number(solicitudId))) throw fallo(400, 'Esta solicitud ya fue calificada.');
+  return guardarVersion(solicitudId, datos);
+}
+
+export function editarCalificacionMock(solicitudId, datos) {
+  if (!historiales.has(Number(solicitudId))) throw fallo(404, 'La solicitud aún no tiene calificación.');
+  return guardarVersion(solicitudId, datos);
 }
 
 /**
- * Calificaciones semilla (una por solicitud, indexadas por código).
- * SIG-00118 (Resuelta) queda sin calificar a propósito para probar el formulario.
+ * Resumen para el dashboard: promedio de las notas vigentes, general y por técnico.
+ * `solicitudIds` limita el resumen a los casos que pasan los filtros del dashboard.
  */
-const INITIAL_CALIFICACIONES = [
-  { solicitudCodigo: 'SIG-00115', puntaje: 5, comentario: 'Muy rápido, la red volvió a funcionar el mismo día.', creadoEn: haceDias(10) },
-  { solicitudCodigo: 'SIG-00109', puntaje: 4, comentario: 'Buena atención, aunque tardaron en responder.', creadoEn: haceDias(13) },
-  { solicitudCodigo: 'SIG-00102', puntaje: 3, comentario: '', creadoEn: haceDias(17) },
-  { solicitudCodigo: 'SIG-00098', puntaje: 5, comentario: 'Excelente trabajo.', creadoEn: haceDias(22) },
-];
-
-let calificaciones = [...INITIAL_CALIFICACIONES];
-
-/** Devuelve la calificación de una solicitud (por código) o null. */
-export function getCalificacionMock(codigo) {
-  if (!codigo) return null;
-  return calificaciones.find((c) => c.solicitudCodigo === codigo) ?? null;
-}
-
-/** Registra una calificación. Las validaciones de negocio están en el servicio. */
-export function addCalificacionMock({ solicitudCodigo, puntaje, comentario }) {
-  const nueva = {
-    solicitudCodigo,
-    puntaje,
-    comentario: comentario ?? '',
-    creadoEn: new Date().toISOString(),
-  };
-  calificaciones = [...calificaciones, nueva];
-  return nueva;
-}
-
-/** Resumen para el dashboard: promedio general y promedio por técnico responsable. */
-export function getResumenCalificacionesMock() {
-  const solicitudes = getSolicitudesMock();
-  const responsablePor = (codigo) =>
-    solicitudes.find((s) => s.codigo === codigo)?.responsable || 'Sin asignar';
-
-  const total = calificaciones.length;
-  const suma = calificaciones.reduce((acc, c) => acc + c.puntaje, 0);
+export function getResumenCalificacionesMock(solicitudIds) {
+  const incluidas = solicitudIds ? new Set(solicitudIds.map(Number)) : null;
+  const vigentes = [...historiales].filter(([id]) => !incluidas || incluidas.has(id)).map(([id, versiones]) => ({
+    nota: versiones[versiones.length - 1].nota,
+    responsable: solicitudMock(id)?.responsable || 'Sin asignar',
+  }));
+  const total = vigentes.length;
+  const suma = vigentes.reduce((acc, c) => acc + c.nota, 0);
 
   const grupos = new Map();
-  calificaciones.forEach((c) => {
-    const resp = responsablePor(c.solicitudCodigo);
-    const g = grupos.get(resp) ?? { responsable: resp, suma: 0, total: 0 };
-    g.suma += c.puntaje;
+  vigentes.forEach((c) => {
+    const g = grupos.get(c.responsable) ?? { responsable: c.responsable, suma: 0, total: 0 };
+    g.suma += c.nota;
     g.total += 1;
-    grupos.set(resp, g);
+    grupos.set(c.responsable, g);
   });
 
   return {
@@ -69,5 +75,8 @@ export function getResumenCalificacionesMock() {
 
 /** Solo para pruebas: restablece las calificaciones semilla. */
 export function resetCalificacionesMock() {
-  calificaciones = [...INITIAL_CALIFICACIONES];
+  historiales = copiarSemillas();
+  getSolicitudesMock().forEach((s) => {
+    if (s.id != null) s.calificacion = calificacionSemilla(s.id);
+  });
 }

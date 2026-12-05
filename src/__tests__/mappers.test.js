@@ -12,23 +12,51 @@ import {
   mapAsignacion,
   mapEvidencia,
   formatTamano,
+  etiquetaEstado,
 } from '../services/mappers.js';
 import { aFechaInput, fechaInputAIso } from '../config/vigencia.js';
 import { limiteResolucion } from '../utils/plazoSolicitud.js';
 
 describe('mappers.js', () => {
-  describe('parseFechaBackend (fechas del backend en UTC sin zona)', () => {
+  describe('parseFechaBackend (fechas del backend en UTC, con o sin zona)', () => {
     it('agrega "Z" a fechas sin designador de zona', () => {
       expect(parseFechaBackend('2026-11-16T04:59:59')).toBe('2026-11-16T04:59:59Z');
       expect(parseFechaBackend('2026-11-16T04:59:59.123')).toBe('2026-11-16T04:59:59.123Z');
       expect(parseFechaBackend('2026-11-16T04:59')).toBe('2026-11-16T04:59Z');
     });
 
-    it('no modifica fechas que ya traen zona ni fechas sin hora', () => {
-      expect(parseFechaBackend('2026-11-16T04:59:59Z')).toBe('2026-11-16T04:59:59Z');
+    it('fechas con "Z": el mismo instante en UTC; fechas sin hora, sin cambios', () => {
+      expect(parseFechaBackend('2026-11-16T04:59:59Z')).toBe('2026-11-16T04:59:59.000Z');
       expect(parseFechaBackend('2026-11-16T04:59:59.000Z')).toBe('2026-11-16T04:59:59.000Z');
-      expect(parseFechaBackend('2026-11-15T23:59:59-05:00')).toBe('2026-11-15T23:59:59-05:00');
+      expect(parseFechaBackend('2026-11-16T04:59:59z')).toBe('2026-11-16T04:59:59.000Z');
       expect(parseFechaBackend('2026-11-15')).toBe('2026-11-15');
+    });
+
+    it('fechas con offset (OffsetDateTime) se convierten al instante en UTC', () => {
+      // Ejemplo real del backend: 15:02:05.73 en Lima = 20:02:05.730 UTC
+      expect(parseFechaBackend('2026-12-04T15:02:05.73-05:00')).toBe('2026-12-04T20:02:05.730Z');
+      expect(parseFechaBackend('2026-11-15T23:59:59-05:00')).toBe('2026-11-16T04:59:59.000Z');
+      // Offset sin dos puntos o solo con horas
+      expect(parseFechaBackend('2026-12-04T15:02:05-0500')).toBe('2026-12-04T20:02:05.000Z');
+      expect(parseFechaBackend('2026-12-04T15:02:05-05')).toBe('2026-12-04T20:02:05.000Z');
+      // Nanosegundos de Java: se recortan a milisegundos
+      expect(parseFechaBackend('2026-12-04T15:02:05.123456789-05:00')).toBe('2026-12-04T20:02:05.123Z');
+      expect(parseFechaBackend('2026-12-04T20:02:05.123456789')).toBe('2026-12-04T20:02:05.123Z');
+      // Espacio en lugar de "T"
+      expect(parseFechaBackend('2026-12-04 20:02:05')).toBe('2026-12-04T20:02:05Z');
+    });
+
+    it('con zona y sin zona, el mismo instante da la misma fecha visible en Lima', () => {
+      const conZona = mapSolicitud({ id: 1, estado: 'ASIGNADA', creadoEn: '2026-12-04T15:02:05.73-05:00' });
+      const sinZona = mapSolicitud({ id: 2, estado: 'ASIGNADA', creadoEn: '2026-12-04T20:02:05.73' });
+      expect(new Date(conZona.creadoEn).getTime()).toBe(new Date(sinZona.creadoEn).getTime());
+      expect(formatFechaVisual('2026-12-04T15:02:05.73-05:00', true))
+        .toBe(formatFechaVisual('2026-12-04T20:02:05.73', true));
+    });
+
+    it('un texto que no es fecha se devuelve sin cambios', () => {
+      expect(parseFechaBackend('no es fecha')).toBe('no es fecha');
+      expect(parseFechaBackend('2026-13-45T99:99:99-05:00')).toBe('2026-13-45T99:99:99-05:00');
     });
 
     it('retorna null para valores vacíos', () => {
@@ -48,9 +76,9 @@ describe('mappers.js', () => {
       expect(formatFechaVisual(devuelta)).toBe('15 nov, 2026');
     });
 
-    it('acepta offsets positivos y +00:00 sin modificarlos', () => {
-      expect(parseFechaBackend('2026-11-13T23:36:09+00:00')).toBe('2026-11-13T23:36:09+00:00');
-      expect(parseFechaBackend('2026-11-13T23:36:09+05:30')).toBe('2026-11-13T23:36:09+05:30');
+    it('acepta offsets positivos y +00:00', () => {
+      expect(parseFechaBackend('2026-11-13T23:36:09+00:00')).toBe('2026-11-13T23:36:09.000Z');
+      expect(parseFechaBackend('2026-11-13T23:36:09+05:30')).toBe('2026-11-13T18:06:09.000Z');
     });
 
     it('"2026-11-13T23:36:09" del backend es el mismo instante que 18:36 en Lima (UTC-5)', () => {
@@ -76,7 +104,7 @@ describe('mappers.js', () => {
       expect(m.creadoEn).toBe('2026-11-13T23:36:09Z');
       expect(m.actualizadoEn).toBe('2026-11-14T10:00:00Z');
       expect(m.resueltaEn).toBe('2026-11-14T12:00:00.5Z');
-      expect(m.cerradaEn).toBe('2026-11-14T15:00:00Z');
+      expect(m.cerradaEn).toBe('2026-11-14T15:00:00.000Z');
       expect(m.fechaLimite).toBe('2026-11-16T04:59:59Z');
     });
 
@@ -367,3 +395,12 @@ describe('mappers.js', () => {
   });
 });
 
+
+describe('etiquetaEstado', () => {
+  it('muestra la etiqueta en español, reciba el código o la etiqueta', () => {
+    expect(etiquetaEstado('EN_EVALUACION')).toBe('En evaluación');
+    expect(etiquetaEstado('CERRADA')).toBe('Cerrada');
+    expect(etiquetaEstado('En evaluación')).toBe('En evaluación');
+    expect(etiquetaEstado(undefined)).toBe('');
+  });
+});

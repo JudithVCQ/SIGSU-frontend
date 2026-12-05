@@ -12,6 +12,8 @@ export const NAV_BY_ROLE = {
     { to: '/supervisor', label: 'Dashboard', short: 'Dashboard', icon: 'grid' },
     { to: '/supervisor/solicitudes', label: 'Solicitudes', short: 'Solicitudes', icon: 'file' },
     { to: '/supervisor/asignacion', label: 'Asignación', short: 'Asignar', icon: 'users' },
+    // enVistas: en el sidebar va en "Vistas rápidas" con el contador de abiertas
+    { to: '/supervisor/revisiones', label: 'Revisiones', short: 'Revisiones', icon: 'alert', enVistas: true },
   ],
   [R.TECNICO]: [
     { to: '/tecnico', label: 'Mis asignaciones', short: 'Asignaciones', icon: 'file' },
@@ -19,5 +21,7 @@ export const NAV_BY_ROLE = {
   [R.ADMIN]: [
     { to: '/admin/usuarios', label: 'Usuarios', short: 'Usuarios', icon: 'users' },
     { to: '/admin/catalogos', label: 'Catálogos', short: 'Catálogos', icon: 'layers' },
+    { to: '/admin/politicas', label: 'Política de plazos', short: 'Plazos', icon: 'settings' },
+    { to: '/admin/feriados', label: 'Feriados', short: 'Feriados', icon: 'clock' },
   ],
 };

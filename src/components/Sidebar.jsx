@@ -6,8 +6,11 @@
  *
  * - Arriba: logo + "SIGSU" y un botón (solo ícono) para contraer/expandir.
  * - Secciones "General" (opciones del rol) y "Vistas rápidas" (listas filtradas por ?vista=).
- * - Contadores de vistas rápidas: una sola llamada al montar (la misma que hace la lista);
- *   si falla, no se muestran.
+ * - Contadores de vistas rápidas: al montar (la misma llamada que hace la lista; las vistas
+ *   con filtro del servidor, como reaperturas pendientes, con su propia llamada) y al pedir
+ *   o decidir una reapertura; si falla, no se muestran.
+ * - Supervisor: las opciones `enVistas` (calificaciones bajas) van en "Vistas rápidas"
+ *   con su propio contador de abiertas.
  * - Abajo: el usuario (nombre corto, rol) con cerrar sesión.
  * - Contraído: solo íconos; el nombre aparece como tooltip al pasar el mouse o con el foco.
  */
@@ -15,11 +18,13 @@ import { forwardRef, useEffect, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ROLE_LABEL, ROLES } from '../config/constants';
 import { nombreCorto, iniciales } from '../config/usuario';
-import { VISTAS_RAPIDAS, rutaDeVista, contarPorVista, cargarListaBase } from '../routes/vistasRapidas';
+import { VISTAS_RAPIDAS, rutaDeVista, contarVistas } from '../routes/vistasRapidas';
+import { listar as listarRevisiones, EVENTO_REVISIONES } from '../services/revisiones.js';
+import { EVENTO_REAPERTURAS } from '../services/reaperturas.js';
 import Icon from './Icon';
 import Logo from './Logo';
 
-function ItemNav({ to, icon, label, activo, contraido, contador }) {
+function ItemNav({ to, icon, label, activo, contraido, contador, unidad = 'solicitudes' }) {
   const tooltip = contador != null ? `${label} (${contador})` : label;
   return (
     <Link
@@ -33,7 +38,7 @@ function ItemNav({ to, icon, label, activo, contraido, contador }) {
       {contador != null && (
         <span className="nav-count">
           {contador}
-          <span className="sr-only"> solicitudes</span>
+          <span className="sr-only"> {unidad}</span>
         </span>
       )}
     </Link>
@@ -52,21 +57,44 @@ const Sidebar = forwardRef(function Sidebar(
   const rol = user?.rol;
   const configVistas = VISTAS_RAPIDAS[rol];
 
-  // Contadores: una sola llamada al montar (misma llamada que la lista del rol)
+  // Contadores: al montar (misma llamada que la lista del rol) y al pedir o decidir una reapertura
   const [conteos, setConteos] = useState(null);
   useEffect(() => {
     if (!configVistas) return undefined;
     let vigente = true;
-    cargarListaBase(user)
-      .then((lista) => { if (vigente) setConteos(contarPorVista(rol, lista)); })
+    const contar = () => contarVistas(user)
+      .then((c) => { if (vigente) setConteos(c); })
       .catch(() => { if (vigente) setConteos(null); });
-    return () => { vigente = false; };
+    contar();
+    window.addEventListener(EVENTO_REAPERTURAS, contar);
+    return () => {
+      vigente = false;
+      window.removeEventListener(EVENTO_REAPERTURAS, contar);
+    };
     // Solo al montar o si cambia el usuario
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rol, user?.id]);
 
   const principal = items.find((i) => i.principal);
-  const generales = items.filter((i) => !i.principal);
+  const generales = items.filter((i) => !i.principal && !i.enVistas);
+  const enVistas = items.filter((i) => i.enVistas);
+
+  // Revisiones abiertas: al montar y cada vez que se cierra una
+  const [abiertas, setAbiertas] = useState(null);
+  const tieneRevisiones = enVistas.length > 0;
+  useEffect(() => {
+    if (!tieneRevisiones) return undefined;
+    let vigente = true;
+    const contar = () => listarRevisiones()
+      .then((lista) => { if (vigente) setAbiertas(lista.length); })
+      .catch(() => { if (vigente) setAbiertas(null); });
+    contar();
+    window.addEventListener(EVENTO_REVISIONES, contar);
+    return () => {
+      vigente = false;
+      window.removeEventListener(EVENTO_REVISIONES, contar);
+    };
+  }, [tieneRevisiones]);
   const esActivoGeneral = (to) =>
     pathname === to && !(configVistas && to === configVistas.ruta && vistaActual);
 
@@ -144,6 +172,18 @@ const Sidebar = forwardRef(function Sidebar(
                   activo={pathname === configVistas.ruta && vistaActual === v.id}
                   contraido={contraido}
                   contador={conteos ? conteos[v.id] : null}
+                />
+              ))}
+              {enVistas.map((item) => (
+                <ItemNav
+                  key={item.to}
+                  to={item.to}
+                  icon={item.icon}
+                  label={item.label}
+                  activo={pathname === item.to}
+                  contraido={contraido}
+                  contador={abiertas}
+                  unidad="abiertas"
                 />
               ))}
             </div>

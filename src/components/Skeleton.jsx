@@ -29,9 +29,9 @@ export function SkeletonFilas({ filas = 5, columnas = 4 }) {
   );
 }
 
-export function SkeletonKpis({ cantidad = 4 }) {
+export function SkeletonKpis({ cantidad = 4, className = '' }) {
   return (
-    <div className="kpi-grid skeleton" role="status" aria-busy="true" aria-label="Cargando">
+    <div className={`kpi-grid skeleton ${className}`.trim()} role="status" aria-busy="true" aria-label="Cargando">
       <span className="sr-only">Cargando…</span>
       {Array.from({ length: cantidad }, (_, i) => (
         <article className="kpi skeleton-kpi" key={i} aria-hidden="true">

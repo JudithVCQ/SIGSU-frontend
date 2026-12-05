@@ -2,9 +2,8 @@ import './tabla.css';
 import { tarjetaClicable } from './tarjetaClicable';
 import Badge from './Badge';
 import Button from './Button';
-import Icon from './Icon';
-import MenuAcciones from './MenuAcciones';
-import { solicitudVencida } from '../utils/plazoSolicitud';
+import AccionesFila from './AccionesFila';
+import { describirVencimiento } from '../utils/plazoSolicitud';
 
 export default function RequestTable({
   requests = [],
@@ -42,23 +41,24 @@ export default function RequestTable({
     ? <Badge type="closed">Cerrada · Duplicada</Badge>
     : <Badge texto={status} />);
 
-  // Una acción principal compacta + el resto en el menú "⋯"
+  // Vencida (RF-034): la etiqueta lleva como title el retraso y el plazo incumplido
+  const etiquetaVencida = (r) => {
+    if (!mostrarVencidas) return null;
+    const v = describirVencimiento(r);
+    return v ? <span className="vencida-etiqueta" title={v.titulo}><Badge texto="Vencida" /></span> : null;
+  };
+
+  // Siguiente paso + "Ver detalle"; acciones extra como ícono (una) o menú "⋯" (dos o más)
   const renderAcciones = (r, code) => {
     const { principal = null, menu = [] } = getAcciones ? getAcciones(r) : {};
-    if (!getAcciones) {
-      return (
-        <button type="button" className="row-action" onClick={() => onOpen && onOpen(code)} aria-label={`Abrir ${code}`}>
-          <Icon name="chevron" size={18} />
-        </button>
-      );
-    }
     return (
-      <div className="row-acciones">
-        {principal && (
-          <Button variant="primary" size="sm" onClick={principal.onClick}>{principal.label}</Button>
-        )}
-        <MenuAcciones etiqueta={`Más acciones de ${code}`} acciones={menu} />
-      </div>
+      <AccionesFila
+        codigo={code}
+        principal={principal}
+        menu={menu}
+        onVer={() => onOpen && onOpen(code)}
+        conPaso={Boolean(getAcciones)}
+      />
     );
   };
 
@@ -110,7 +110,7 @@ export default function RequestTable({
                   <td>
                     <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                       {estadoUi(r, status)}
-                      {mostrarVencidas && solicitudVencida(r) && <Badge texto="Vencida" />}
+                      {etiquetaVencida(r)}
                     </div>
                   </td>
                   <td>{prioridadUi(priority)}</td>
@@ -152,7 +152,7 @@ export default function RequestTable({
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                   {estadoUi(r, status)}
-                  {mostrarVencidas && solicitudVencida(r) && <Badge texto="Vencida" />}
+                  {etiquetaVencida(r)}
                 </div>
               </div>
               <h3>{title}</h3>

@@ -42,11 +42,37 @@ describe('RequestTable: fila clicable', () => {
     expect(onOpen).toHaveBeenCalledWith('SIG-1');
   });
 
+  it('"Ver detalle" es un botón de ícono; una acción extra es otro ícono y el menú pide dos', () => {
+    const onOpen = vi.fn();
+    const editar = vi.fn();
+    const opcion = (label, onClick = () => {}) => ({ label, onClick });
+    const { rerender } = render(<RequestTable requests={req} onOpen={onOpen}
+      getAcciones={() => ({ principal: null })} />);
+    expect(screen.queryByRole('button', { name: /Más acciones/ })).toBeNull();
+    const [ojo] = screen.getAllByRole('button', { name: 'Ver detalle de SIG-1' });
+    expect(ojo).toHaveAttribute('title', 'Ver detalle');
+    fireEvent.click(ojo);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+
+    rerender(<RequestTable requests={req} onOpen={onOpen}
+      getAcciones={() => ({ principal: null, menu: [opcion('Editar clasificación', editar)] })} />);
+    expect(screen.queryByRole('button', { name: /Más acciones/ })).toBeNull();
+    const [lapiz] = screen.getAllByRole('button', { name: 'Editar clasificación de SIG-1' });
+    expect(lapiz).toHaveAttribute('title', 'Editar clasificación');
+    fireEvent.click(lapiz);
+    expect(editar).toHaveBeenCalledTimes(1);
+    expect(onOpen).toHaveBeenCalledTimes(1); // el ícono no abre la fila
+
+    rerender(<RequestTable requests={req} onOpen={onOpen}
+      getAcciones={() => ({ principal: null, menu: [opcion('Editar clasificación'), opcion('Otra')] })} />);
+    expect(screen.getAllByRole('button', { name: 'Más acciones de SIG-1' }).length).toBeGreaterThan(0);
+  });
+
   it('la acción principal no abre la fila', () => {
     const onOpen = vi.fn();
     const clasificar = vi.fn();
     render(<RequestTable requests={req} onOpen={onOpen}
-      getAcciones={() => ({ principal: { label: 'Clasificar', onClick: clasificar }, menu: [{ label: 'Ver detalle', onClick: () => {} }] })} />);
+      getAcciones={() => ({ principal: { label: 'Clasificar', onClick: clasificar } })} />);
     fireEvent.click(screen.getAllByRole('button', { name: 'Clasificar' })[0]);
     expect(clasificar).toHaveBeenCalled();
     expect(onOpen).not.toHaveBeenCalled();

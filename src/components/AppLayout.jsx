@@ -73,6 +73,7 @@ export default function AppLayout() {
       <div className="main-shell">
         <Header
           rol={user?.rol}
+          usuario={user}
           onAbrirMenu={modo === 'drawer' ? alternarAbierto : undefined}
           menuAbierto={drawerAbierto}
         />

@@ -54,9 +54,10 @@ export default function NuevaSolicitud() {
   const missingCount  = Object.values(errors).filter(Boolean).length;
   const getFieldError = (k) => (tried ? errors[k] : '');
 
-  const handleFileChange = (e) => {
+  // Mismas validaciones al seleccionar y al arrastrar: tipo, tamaño y cantidad máxima
+  const agregarArchivos = (lista) => {
     setFileError('');
-    const selected = Array.from(e.target.files || []);
+    const selected = Array.from(lista || []);
     const valid    = [];
     for (const f of selected) {
       if (!EVIDENCIA.tipos.includes(f.type)) {
@@ -70,7 +71,40 @@ export default function NuevaSolicitud() {
       valid.push(f);
     }
     setFiles(prev => [...prev, ...valid].slice(0, EVIDENCIA.maxArchivos));
+  };
+
+  const handleFileChange = (e) => {
+    agregarArchivos(e.target.files);
     e.target.value = '';
+  };
+
+  // Arrastrar y soltar: sin preventDefault el navegador abriría el archivo.
+  // El contador evita el parpadeo al pasar sobre los elementos internos de la zona.
+  const [arrastrando, setArrastrando] = useState(false);
+  const capasArrastre = useRef(0);
+  const traeArchivos = (e) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
+  const zonaArrastre = {
+    onDragEnter: (e) => {
+      if (!traeArchivos(e)) return;
+      e.preventDefault();
+      capasArrastre.current += 1;
+      setArrastrando(true);
+    },
+    onDragOver: (e) => {
+      if (!traeArchivos(e)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+    },
+    onDragLeave: () => {
+      capasArrastre.current = Math.max(0, capasArrastre.current - 1);
+      if (capasArrastre.current === 0) setArrastrando(false);
+    },
+    onDrop: (e) => {
+      e.preventDefault();
+      capasArrastre.current = 0;
+      setArrastrando(false);
+      agregarArchivos(e.dataTransfer?.files);
+    },
   };
 
   const handleRemoveFile = (idx) => setFiles(files.filter((_, i) => i !== idx));
@@ -323,12 +357,15 @@ export default function NuevaSolicitud() {
             <span className="field-label">Evidencia (opcional)</span>
             <button
               type="button"
-              className="upload large"
+              className={`upload large${arrastrando ? ' arrastrando' : ''}`}
               onClick={() => fileInputRef.current?.click()}
+              {...zonaArrastre}
             >
               <Icon name="upload" size={24} />
               <span>
-                <strong>Arrastra archivos aquí o selecciona desde tu equipo</strong>
+                <strong>
+                  {arrastrando ? 'Suelta los archivos para adjuntarlos' : 'Arrastra archivos aquí o selecciona desde tu equipo'}
+                </strong>
                 <small>{EVIDENCIA.formatosTexto}</small>
               </span>
             </button>

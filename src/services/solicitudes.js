@@ -107,15 +107,38 @@ export async function crearSolicitud(payload) {
   return mapSolicitud(data, await catalogosSolicitud());
 }
 
+export const MAX_MOTIVO_DUPLICADO = 250;
+
 /**
- * PUT /api/solicitudes/{id}/estado
- * Body: { estado, observacion?, solucion? }
+ * PUT /api/solicitudes/{id}/duplicado (ConfirmarDuplicadoRequest): confirma que la
+ * solicitud `id` duplica a la principal; queda CERRADA con tipoCierre DUPLICADA.
+ */
+export async function confirmarDuplicado(id, { solicitudPrincipalId, motivo = '' }) {
+  const texto = motivo.trim();
+  if (!texto) throw new Error('Escribe el motivo.');
+  if (texto.length > MAX_MOTIVO_DUPLICADO) {
+    throw new Error(`El motivo admite hasta ${MAX_MOTIVO_DUPLICADO} caracteres.`);
+  }
+  const body = { solicitudPrincipalId, motivo: texto };
+  if (USE_MOCKS) {
+    const { confirmarDuplicadoMock } = await import('../mocks/solicitudes.js');
+    return confirmarDuplicadoMock(id, body);
+  }
+  const data = await apiPut(`/api/solicitudes/${id}/duplicado`, body);
+  return mapSolicitud(data, await catalogosSolicitud());
+}
+
+/**
+ * PUT /api/solicitudes/{id}/estado (CambiarEstadoRequest)
+ * Body: { estado, observacion?, solucion?, tipoCierre?, solicitudPrincipalId? }
  * El campo `estado` debe ser el enum del backend (ej. "EN_ATENCION").
  */
 export async function cambiarEstado(id, estadoApi, opciones = {}) {
   const body = { estado: estadoApi };
   if (opciones.observacion) body.observacion = opciones.observacion;
   if (opciones.solucion)    body.solucion    = opciones.solucion;
+  if (opciones.tipoCierre)  body.tipoCierre  = opciones.tipoCierre;
+  if (opciones.solicitudPrincipalId != null) body.solicitudPrincipalId = opciones.solicitudPrincipalId;
   const data = await apiPut(`/api/solicitudes/${id}/estado`, body);
   return mapSolicitud(data, await catalogosSolicitud());
 }

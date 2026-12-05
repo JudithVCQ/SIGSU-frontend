@@ -5,7 +5,9 @@
  * - Clasificada: "Resolución hasta <fecha y hora> (hora de Lima)", con `limiteResolucion`.
  *   Ambos los calcula el backend; si no llegan (mocks) se calculan con la política de
  *   plazos y se rotulan "Calculado según la política de plazos".
- * - Vencida: texto "Plazo vencido" (no solo color). RESUELTA/CERRADA: tiempo real.
+ * - Vencida (RF-034): plazo incumplido y "Vencida hace X h hábiles" (no solo color); en la
+ *   variante inline, el detalle completo va también como title. Revisión inicial vencida:
+ *   "Plazo vencido". RESUELTA/CERRADA: tiempo real.
  * - Prioridad sin plazo definido: "Plazo no definido".
  * El cálculo está en utils/plazoSolicitud.js. Sin datos suficientes no renderiza nada.
  *
@@ -23,6 +25,7 @@ function frasePlazo(plazo, fecha) {
   if (plazo.tipo === 'no-definido') return 'Plazo no definido';
   if (!fecha) return '';
   if (plazo.tipo === 'revision') return `Revisión inicial hasta ${fecha} (hora de Lima)`;
+  if (plazo.vencido) return `Plazo incumplido: resolución hasta ${fecha} (hora de Lima)`;
   return `Resolución hasta ${fecha} (hora de Lima)`;
 }
 
@@ -37,7 +40,7 @@ export default function PlazoSolicitud({ solicitud, variant = 'info', ahora, fal
 
   if (variant === 'inline') {
     return (
-      <span className="plazo-inline">
+      <span className="plazo-inline" title={plazo.titulo || undefined}>
         {plazo.tipo === 'no-definido' && <span>{plazo.texto}</span>}
         {fecha && <span>{`${fecha} (hora de Lima)`}</span>}
         {plazo.calculado && <small className="plazo-texto">{NOTA_CALCULADO}</small>}

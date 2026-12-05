@@ -11,6 +11,7 @@ import Icon from '../components/Icon';
 import { SkeletonFilas, SkeletonKpis } from '../components/Skeleton';
 import EmptyState from '../components/EmptyState';
 import ErrorState from '../components/ErrorState';
+import EtiquetaCalificar from '../components/EtiquetaCalificar';
 import './solicitudes.css';
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
@@ -117,6 +118,7 @@ export default function SolicitanteDashboard() {
                 <div className="recent-badges">
                   <Badge texto={r.estado} />
                   {r.prioridad && <Badge texto={r.prioridad} />}
+                  <EtiquetaCalificar solicitud={r} enlace={false} />
                 </div>
                 <Icon name="chevron" size={18} />
               </button>

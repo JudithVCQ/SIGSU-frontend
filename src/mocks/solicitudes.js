@@ -2,6 +2,8 @@
 import { formatearFechaVisual } from '../config/vigencia';
 import { solicitudVencida } from '../utils/plazoSolicitud';
 import { codigoPrioridad } from '../config/plazos';
+import { vinculoDeUsuarioMock } from './usuarios';
+import { calificacionSemilla } from './calificacionesSemilla';
 
 function haceDias(diasAtras) {
   const d = new Date();
@@ -24,7 +26,7 @@ function limiteEn(diasDesdeHoy) {
 /**
  * Completa una solicitud mock con los campos de SolicitudResponse (ya mapeados):
  * limiteRevision, limiteResolucion, tipoCierre, solicitudPrincipalId/Codigo,
- * calificacion y reaperturaPendiente. Los límites ausentes quedan en null para
+ * calificacion, reaperturaPendiente y reaperturaId. Los límites ausentes quedan en null para
  * que se use el cálculo local de respaldo.
  * Comentarios y evidencias llevan también el autor con el nombre del contrato
  * (autorNombre), igual que la salida de mapSeguimiento y mapEvidencia.
@@ -38,8 +40,10 @@ function conCamposContrato(s) {
     tipoCierre:               cerrada ? 'RESUELTA' : '',
     solicitudPrincipalId:     null,
     solicitudPrincipalCodigo: '',
-    calificacion:             null,
+    calificacion:             calificacionSemilla(s.id),
     reaperturaPendiente:      false,
+    reaperturaId:             null,
+    vinculoSolicitante:      vinculoDeUsuarioMock(s.solicitanteId),
     ...s,
     comentarios: (s.comentarios ?? []).map(conAutorComentario),
     evidencias:  (s.evidencias ?? []).map((e) => conAutorEvidencia(e, s.solicitante)),
@@ -227,6 +231,8 @@ const SOLICITUDES_BASE = [
     categoria: 'Soporte informático',
     estado: 'Resuelta', // Resuelta -> NO VENCIDA
     estadoApi: 'RESUELTA',
+    reaperturaPendiente: true, // ver mocks/reaperturas.js
+    reaperturaId: 1,
     prioridad: 'Media',
     fechaRegistro: haceDias(12),
     fecha: formatearFechaVisual(haceDias(12)),
@@ -354,10 +360,36 @@ export function getSolicitudesPorSolicitanteMock(solicitanteId, excluirSolicitud
       titulo: s.titulo,
       estado: s.estado,
       estadoApi: s.estadoApi || (s.estado === 'Cerrada' ? 'CERRADA' : 'REGISTRADA'),
+      tipoCierre: s.tipoCierre ?? null,
       fecha: s.fecha,
       solicitanteId: s.solicitanteId,
       solicitante: s.solicitante,
     }));
+}
+
+/** Duplicidad confirmada (RN-015): no se borra nada; queda cerrada con su principal. */
+export function confirmarDuplicadoMock(id, { solicitudPrincipalId, motivo }) {
+  const solicitud = inMemorySolicitudes.find((s) => s.id === Number(id));
+  const principal = inMemorySolicitudes.find((s) => s.id === Number(solicitudPrincipalId));
+  if (!solicitud || !principal || solicitud === principal) {
+    throw Object.assign(new Error('No se pudo identificar la solicitud principal.'), { status: 400 });
+  }
+  if (principal.tipoCierre === 'DUPLICADA') {
+    throw Object.assign(new Error('La principal no puede ser una solicitud cerrada como duplicada.'), { status: 400 });
+  }
+  if (solicitud.estadoApi === 'CERRADA') {
+    throw Object.assign(new Error('La solicitud ya está cerrada.'), { status: 400 });
+  }
+  Object.assign(solicitud, {
+    estado: 'Cerrada',
+    estadoApi: 'CERRADA',
+    tipoCierre: 'DUPLICADA',
+    solicitudPrincipalId: principal.id,
+    solicitudPrincipalCodigo: principal.codigo,
+    motivoCierre: motivo,
+    cerradaEn: new Date().toISOString(),
+  });
+  return solicitud;
 }
 
 export function addSolicitudMock(nueva) {

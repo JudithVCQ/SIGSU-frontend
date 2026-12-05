@@ -26,6 +26,7 @@ import FormSelect from '../components/FormSelect';
 import PasswordField from '../components/PasswordField';
 import FormModal from '../components/FormModal';
 import { useToast } from '../components/Toast';
+import { nombreConVinculo } from '../utils/nombreConVinculo';
 import './administracion.css';
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
@@ -97,6 +98,9 @@ export default function GestionUsuarios() {
     const a = areas.find((x) => String(x.id) === String(u.areaId));
     return a ? a.nombre : 'Sin área';
   };
+
+  // El vínculo con la universidad solo se muestra para solicitantes
+  const nombreVisible = (u) => (u.rol === ROLES.SOLICITANTE ? nombreConVinculo(u.nombre, u.vinculo) : u.nombre);
 
   // Iniciales para avatar
   const getInitials = (name) => {
@@ -330,7 +334,7 @@ export default function GestionUsuarios() {
                           </div>
                           <div className="user-info">
                             <strong>
-                              {u.nombre}
+                              {nombreVisible(u)}
                               {isCurrent && <span className="self-badge">Tú</span>}
                             </strong>
                             <small>ID: {u.id}</small>
@@ -405,7 +409,7 @@ export default function GestionUsuarios() {
                       </div>
                       <div className="user-info">
                         <strong>
-                          {u.nombre}
+                          {nombreVisible(u)}
                           {isCurrent && <span className="self-badge">Tú</span>}
                         </strong>
                         <small>{u.correo}</small>

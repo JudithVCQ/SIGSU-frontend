@@ -4,6 +4,7 @@ import { getSolicitudesMock } from '../mocks/solicitudes';
 import { solicitudVencida } from '../utils/plazoSolicitud';
 import { getSolicitudes } from '../services/solicitudes.js';
 import { getCategorias, getPrioridades } from '../services/catalogos.js';
+import { getTecnicos } from '../services/usuarios.js';
 import { ESTADOS, ROLES } from '../config/constants';
 import PageHead from '../components/PageHead';
 import FormSelect from '../components/FormSelect';
@@ -14,10 +15,16 @@ import { SkeletonFilas } from '../components/Skeleton';
 import EmptyState from '../components/EmptyState';
 import ErrorState from '../components/ErrorState';
 import VistaRapidaChip from '../components/VistaRapidaChip';
-import { buscarVista } from '../routes/vistasRapidas';
+import { buscarVista, paramsDeVista } from '../routes/vistasRapidas';
+import { esReasignable } from '../utils/reasignacion';
 import './solicitudes.css';
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
+
+// Filtro por responsable: '' = todos, SIN_ASIGNAR o un técnico (id; en mocks, nombre)
+const SIN_ASIGNAR = 'sin';
+const TECNICOS_MOCK = ['Diego Morales', 'Laura Díaz', 'Carlos Peña'].map((nombre) => ({ id: nombre, nombre }));
+const sinTecnico = (r) => !r.responsable || r.responsable === 'Sin asignar';
 
 export default function BandejaSolicitudes() {
   const navigate = useNavigate();
@@ -40,6 +47,9 @@ export default function BandejaSolicitudes() {
   const [estadoFilter,   setEstadoFilter]   = useState('');
   const [categoriaId,    setCategoriaId]    = useState('');
   const [prioridadId,    setPrioridadId]    = useState('');
+  const [responsable,    setResponsable]    = useState('');
+  const [tecnicos,       setTecnicos]       = useState(USE_MOCKS ? TECNICOS_MOCK : []);
+  const [errorTecnicos,  setErrorTecnicos]  = useState(false);
   // "Solo vencidas" solo disponible en modo mocks (backend no tiene ese filtro)
   const [soloVencidas,   setSoloVencidas]   = useState(false);
 
@@ -50,7 +60,7 @@ export default function BandejaSolicitudes() {
     }
     setLoading(true);
     setError('');
-    Promise.all([getSolicitudes(), getCategorias(), getPrioridades()])
+    Promise.all([getSolicitudes(paramsDeVista(vista)), getCategorias(), getPrioridades()])
       .then(([sols, cats, prios]) => {
         setItems(sols);
         setCategorias(cats);
@@ -58,15 +68,24 @@ export default function BandejaSolicitudes() {
       })
       .catch(() => setError('No pudimos cargar las solicitudes. Revisa tu conexión e inténtalo de nuevo.'))
       .finally(() => setLoading(false));
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vista?.id]);
 
   useEffect(() => { cargar(); }, [cargar]);
+
+  // Los técnicos solo alimentan el filtro: si fallan, la lista sigue funcionando
+  useEffect(() => {
+    if (USE_MOCKS) return;
+    getTecnicos()
+      .then(setTecnicos)
+      .catch(() => setErrorTecnicos(true));
+  }, []);
 
   // Recargar al cambiar filtros en modo real (enviamos filtros al servidor)
   useEffect(() => {
     if (USE_MOCKS || loading) return;
     setLoading(true);
-    const params = {};
+    const params = { ...paramsDeVista(vista) };
     if (estadoFilter) {
       // Convertir etiqueta UI → enum backend
       const mapUI = {
@@ -79,13 +98,15 @@ export default function BandejaSolicitudes() {
     if (query.trim())  params.texto       = query.trim();
     if (categoriaId)   params.categoriaId = categoriaId;
     if (prioridadId)   params.prioridadId = prioridadId;
+    if (responsable === SIN_ASIGNAR) params.sinAsignar = true;
+    else if (responsable)            params.responsableId = responsable;
 
     getSolicitudes(params)
       .then(sols => { setItems(sols); setPage(0); })
       .catch(() => setError('No pudimos aplicar los filtros. Inténtalo de nuevo.'))
       .finally(() => setLoading(false));
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [estadoFilter, categoriaId, prioridadId]);
+  }, [estadoFilter, categoriaId, prioridadId, responsable]);
 
   // Filtro local para texto en modo real, y todos los filtros en modo mocks
   const filtradosBase = USE_MOCKS
@@ -94,9 +115,11 @@ export default function BandejaSolicitudes() {
         const matchCategoria = !categoriaId  || r.categoria === categoriaId;
         const matchPrioridad = !prioridadId  || r.prioridad === prioridadId;
         const matchVencida   = !soloVencidas || solicitudVencida(r);
+        const matchResponsable = !responsable
+          || (responsable === SIN_ASIGNAR ? sinTecnico(r) : r.responsable === responsable);
         const target = `${r.codigo} ${r.titulo} ${r.categoria} ${r.descripcion || ''}`.toLowerCase();
         const matchQuery = !query.trim() || target.includes(query.trim().toLowerCase());
-        return matchEstado && matchCategoria && matchPrioridad && matchVencida && matchQuery;
+        return matchEstado && matchCategoria && matchPrioridad && matchVencida && matchResponsable && matchQuery;
       })
     : query.trim()
       ? items.filter(r => `${r.codigo} ${r.titulo} ${r.descripcion}`.toLowerCase().includes(query.trim().toLowerCase()))
@@ -122,12 +145,15 @@ export default function BandejaSolicitudes() {
       (r.categoriaId && r.areaId) ||
       (r.categoria && r.categoria !== 'Sin categoría' && r.categoria !== '—')
     );
-    const verDetalle = { label: 'Ver detalle', onClick: () => navigate(`/solicitudes/${code}`) };
 
+    // "Ver detalle" no va aquí: cada fila ya tiene su ícono del ojo
     if (e === 'RESUELTA' || r.estado === 'Resuelta') {
       return {
-        principal: { label: 'Cerrar', onClick: () => navigate(`/supervisor/solicitudes/${code}/cerrar`) },
-        menu: [verDetalle],
+        principal: {
+          // Con una reapertura pendiente, primero se decide (impide cerrar)
+          label: r.reaperturaPendiente ? 'Revisar reapertura' : 'Cerrar',
+          onClick: () => navigate(`/supervisor/solicitudes/${code}/cerrar`),
+        },
       };
     }
     if ((e === 'REGISTRADA' || e === 'EN_EVALUACION') && sinResponsable) {
@@ -136,16 +162,20 @@ export default function BandejaSolicitudes() {
           principal: { label: 'Asignar', onClick: () => navigate(`/supervisor/solicitudes/${code}/asignar`) },
           menu: [
             { label: 'Editar clasificación', onClick: () => navigate(`/supervisor/solicitudes/${code}/clasificar`) },
-            verDetalle,
           ],
         };
       }
       return {
         principal: { label: 'Clasificar', onClick: () => navigate(`/supervisor/solicitudes/${code}/clasificar`) },
-        menu: [verDetalle],
       };
     }
-    return { principal: null, menu: [verDetalle] };
+    // RF-016: cambiar de técnico sin cambiar el estado ni los plazos
+    if (esReasignable(r)) {
+      return {
+        principal: { label: 'Reasignar técnico', onClick: () => navigate(`/supervisor/solicitudes/${code}/asignar`) },
+      };
+    }
+    return { principal: null };
   };
 
   return (
@@ -215,6 +245,15 @@ export default function BandejaSolicitudes() {
             </label>
           )}
 
+          <FormSelect
+            label="Responsable"
+            value={responsable}
+            onChange={(v) => { setResponsable(v); setPage(0); }}
+            options={[{ id: SIN_ASIGNAR, nombre: 'Sin asignar' }, ...tecnicos]}
+            placeholder="Todos los responsables"
+            nota={errorTecnicos ? 'No se pudieron cargar los técnicos.' : undefined}
+          />
+
           {/* "Solo vencidas": solo visible en modo mocks (backend no soporta este filtro) */}
           {USE_MOCKS && (
             <label className={`filter-vencidas ${soloVencidas ? 'active' : ''}`}>
@@ -249,6 +288,7 @@ export default function BandejaSolicitudes() {
             requests={paged}
             onOpen={(code) => navigate(`/solicitudes/${code}`)}
             getAcciones={getAcciones}
+            mostrarVencidas
           />
         )}
 

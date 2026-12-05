@@ -12,6 +12,13 @@ export const ROLE_LABEL = {
   ADMINISTRADOR:'Administrador',
 };
 
+// Vínculo del solicitante con la universidad (RegistroPublicoRequest.vinculo)
+export const VINCULOS = {
+  ESTUDIANTE:     'Estudiante',
+  DOCENTE:        'Docente',
+  ADMINISTRATIVO: 'Administrativo',
+};
+
 export const ROLE_HOME = {
   SOLICITANTE:  '/solicitante',
   TECNICO:      '/tecnico',
@@ -47,11 +54,18 @@ export const EVIDENCIA = {
   formatosTexto: 'PNG, JPG o PDF · Máximo 3 archivos de 5 MB',
 };
 
-// Calificación del servicio (reglas definidas por el equipo; backend sin endpoint aún)
+// Calificación del servicio (RN-017)
 export const CALIFICACION = {
   puntajeMin:    1,
   puntajeMax:    5,
   maxComentario: 500,
   // RN-017: se puede calificar hasta 168 horas calendario después del cierre
   horasPlazoTrasCierre: 168,
+  etiquetas: {
+    1: 'Muy insatisfecho',
+    2: 'Insatisfecho',
+    3: 'Neutral',
+    4: 'Satisfecho',
+    5: 'Muy satisfecho',
+  },
 };

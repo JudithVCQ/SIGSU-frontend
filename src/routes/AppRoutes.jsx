@@ -5,6 +5,7 @@ import ProtectedRoute from './ProtectedRoute';
 import AppLayout from '../components/AppLayout';
 import { NotFoundPage } from './PaginasError';
 import LoginPage from '../auth/LoginPage';
+import RegistroPage from '../auth/RegistroPage';
 import SolicitanteDashboard from '../solicitudes/SolicitanteDashboard';
 import MisSolicitudes from '../solicitudes/MisSolicitudes';
 import NuevaSolicitud from '../solicitudes/NuevaSolicitud';
@@ -18,6 +19,9 @@ import MisAsignaciones from '../solicitudes/MisAsignaciones';
 import AtencionSolicitud from '../solicitudes/AtencionSolicitud';
 import GestionUsuarios from '../administracion/GestionUsuarios';
 import GestionCatalogos from '../administracion/GestionCatalogos';
+import RevisionesCalificacion from '../solicitudes/RevisionesCalificacion';
+import PoliticaPlazos from '../administracion/PoliticaPlazos';
+import Feriados from '../administracion/Feriados';
 
 export default function AppRoutes() {
   const { user } = useAuth();
@@ -25,6 +29,7 @@ export default function AppRoutes() {
     <Routes>
       <Route path="/" element={<Navigate to={user ? ROLE_HOME[user.rol] : '/login'} replace />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/registro" element={<RegistroPage />} />
       <Route element={<ProtectedRoute />}>
         <Route element={<AppLayout />}>
           <Route path="/solicitudes/:id" element={<DetalleSolicitud />} />
@@ -40,6 +45,7 @@ export default function AppRoutes() {
             <Route path="/supervisor/asignacion" element={<AsignarTecnico />} />
             <Route path="/supervisor/solicitudes/:id/asignar" element={<AsignarTecnico />} />
             <Route path="/supervisor/solicitudes/:id/cerrar" element={<RevisarCerrar />} />
+            <Route path="/supervisor/revisiones" element={<RevisionesCalificacion />} />
           </Route>
           <Route element={<ProtectedRoute roles={[R.TECNICO]} />}>
             <Route path="/tecnico" element={<MisAsignaciones />} />
@@ -48,6 +54,8 @@ export default function AppRoutes() {
           <Route element={<ProtectedRoute roles={[R.ADMIN]} />}>
             <Route path="/admin/usuarios" element={<GestionUsuarios />} />
             <Route path="/admin/catalogos" element={<GestionCatalogos />} />
+            <Route path="/admin/politicas" element={<PoliticaPlazos />} />
+            <Route path="/admin/feriados" element={<Feriados />} />
           </Route>
           <Route path="*" element={<NotFoundPage />} />
         </Route>

@@ -3,6 +3,8 @@
  * NUNCA importes desde las páginas directamente: usa los servicios.
  */
 
+import { VINCULOS } from '../config/constants.js';
+
 // ---------------------------------------------------------------------------
 // Estados
 // ---------------------------------------------------------------------------
@@ -16,6 +18,14 @@ export const ESTADO_API_TO_UI = {
   RESUELTA:      'Resuelta',
   CERRADA:       'Cerrada',
 };
+
+/**
+ * Etiqueta en español de un estado, reciba el código del backend ("EN_EVALUACION")
+ * o la etiqueta ("En evaluación"). Nunca muestra el código interno de un estado conocido.
+ */
+export function etiquetaEstado(valor) {
+  return ESTADO_API_TO_UI[valor] ?? valor ?? '';
+}
 
 /** Convierte la etiqueta UI de vuelta al valor del enum backend */
 export const ESTADO_UI_TO_API = Object.fromEntries(
@@ -39,6 +49,12 @@ export const ESTADO_NIVEL = {
 // Usuario
 // ---------------------------------------------------------------------------
 
+/** Enum de vínculo del backend → texto en español; '' si no llega. */
+export function textoVinculo(vinculo) {
+  if (!vinculo) return '';
+  return VINCULOS[vinculo] ?? vinculo;
+}
+
 /**
  * Adapta UsuarioResponse del backend al objeto de sesión que usa la UI.
  * @param {object} u - UsuarioResponse del backend
@@ -53,6 +69,7 @@ export function mapUsuario(u) {
     apellidos: u.apellidos ?? '',
     correo:    u.correo ?? '',
     rol:       u.rol ?? '',
+    vinculo:   textoVinculo(u.vinculo),
     areaId:    u.areaId ?? null,
     activo:    u.activo ?? true,
   };
@@ -95,6 +112,93 @@ export function mapCalificacionItem(c) {
   };
 }
 
+/** CalificacionResponse → vigente con su historial, o null si no hay nota. */
+export function mapCalificacion(c) {
+  const vigente = mapCalificacionItem(c);
+  if (!vigente) return null;
+  return {
+    ...vigente,
+    historial: (c.historial ?? []).map(mapCalificacionItem).filter(Boolean),
+  };
+}
+
+/** ReaperturaResponse */
+export function mapRevision(r) {
+  if (!r) return null;
+  return {
+    id:              r.id,
+    solicitudId:     r.solicitudId ?? null,
+    solicitudCodigo: r.solicitudCodigo ?? '',
+    causa:           r.causa ?? '',
+    accion:          r.accion ?? '',
+    venceEn:         parseFechaBackend(r.venceEn),
+    creadoEn:        parseFechaBackend(r.creadoEn),
+    cerradaEn:       parseFechaBackend(r.cerradaEn),
+    supervisorNombre: r.supervisorNombre ?? '',
+  };
+}
+
+export function mapNotificacion(n) {
+  if (!n) return null;
+  return {
+    id:              n.id,
+    solicitudId:     n.solicitudId ?? null,
+    solicitudCodigo: n.solicitudCodigo ?? '',
+    tipoEvento:      n.tipoEvento ?? '',
+    mensaje:         n.mensaje ?? '',
+    leida:           Boolean(n.leida),
+    creadoEn:        parseFechaBackend(n.creadoEn),
+  };
+}
+
+// "08:00:00" → "08:00", el formato de <input type="time">
+const horaCorta = (h) => String(h ?? '').slice(0, 5);
+
+export function mapPolitica(p) {
+  if (!p) return null;
+  return {
+    id:                  p.id,
+    version:             p.version,
+    vigenteDesde:        parseFechaBackend(p.vigenteDesde),
+    inicioManana:        horaCorta(p.inicioManana),
+    finManana:           horaCorta(p.finManana),
+    inicioTarde:         horaCorta(p.inicioTarde),
+    finTarde:            horaCorta(p.finTarde),
+    administradorNombre: p.administradorNombre ?? '',
+    plazos: (p.plazos ?? []).map((x) => ({
+      prioridadId:     x.prioridadId,
+      prioridadNombre: x.prioridadNombre ?? '',
+      categoriaId:     x.categoriaId ?? null,
+      categoriaNombre: x.categoriaNombre ?? '',
+      estado:          x.estado,
+      horasHabiles:    x.horasHabiles,
+    })),
+  };
+}
+
+/** FeriadoResponse; las fechas son 'AAAA-MM-DD' y quedan ordenadas. */
+export function mapCalendario(c) {
+  return {
+    version:      c?.version ?? null,
+    vigenteDesde: parseFechaBackend(c?.vigenteDesde),
+    feriados: (c?.feriados ?? [])
+      .map((f) => ({ fecha: f.fecha, nombre: f.nombre ?? '' }))
+      .sort((a, b) => a.fecha.localeCompare(b.fecha)),
+  };
+}
+
+export function mapReapertura(r) {
+  if (!r) return null;
+  return {
+    id:             r.id,
+    solicitudId:    r.solicitudId ?? null,
+    estado:         r.estado ?? '',
+    solicitadaEn:   parseFechaBackend(r.solicitadaEn),
+    decididaEn:     parseFechaBackend(r.decididaEn),
+    motivoDecision: r.motivoDecision ?? '',
+  };
+}
+
 /**
  * Adapta SolicitudResponse del backend al objeto que usan los componentes.
  * Conserva estadoApi para decisiones de lógica; estadoUi para mostrarlo.
@@ -132,6 +236,7 @@ export function mapSolicitud(s, { prioridades = [] } = {}) {
     // Solicitante
     solicitanteId:      s.solicitanteId ?? null,
     solicitante:        s.solicitanteNombre ?? '',
+    vinculoSolicitante: textoVinculo(s.vinculoSolicitante),
     // Plazos calculados por el backend (UTC sin zona → ISO UTC)
     limiteRevision:     parseFechaBackend(s.limiteRevision),
     limiteResolucion:   parseFechaBackend(s.limiteResolucion),
@@ -144,6 +249,8 @@ export function mapSolicitud(s, { prioridades = [] } = {}) {
     // Calificación vigente y reapertura pendiente
     calificacion:        mapCalificacionItem(s.calificacion),
     reaperturaPendiente: s.reaperturaPendiente === true,
+    // Reapertura pendiente que el supervisor aprueba o rechaza; null si no hay
+    reaperturaId:        s.reaperturaPendiente === true ? s.reaperturaId ?? null : null,
     // Fechas ISO (conserva el formato del backend; formatea en el componente)
     creadoEn:           parseFechaBackend(s.creadoEn),
     actualizadoEn:      parseFechaBackend(s.actualizadoEn),
@@ -330,11 +437,33 @@ export function mapDashboard(d) {
     pendientes:                 d.pendientes ?? 0,
     atendidas:                  d.atendidas ?? 0,
     vencidas:                   d.vencidas ?? 0,
+    // Cerradas como duplicadas (RF-028); null si no llega, para ocultar la tarjeta
+    duplicadas:                 d.duplicadas ?? null,
     porcentajeResuelto:         d.porcentajeResuelto ?? 0,
-    tiempoPromedioAtencionHoras: d.tiempoPromedioAtencionHoras ?? 0,
+    tiempoPromedioAtencionHoras: d.tiempoPromedioAtencionHoras ?? null, // null = sin datos, no 0 h
     porCategoria:               (d.porCategoria  ?? []).map(mapIndicador),
     porPrioridad:               (d.porPrioridad  ?? []).map(mapIndicador),
     porResponsable:             (d.porResponsable ?? []).map(mapIndicador),
+    calificaciones:             mapResumenCalificaciones(d),
+  };
+}
+
+/** Indicadores de calificación de DashboardResponse; null si no llegan. */
+function mapResumenCalificaciones(d) {
+  if (d.totalCalificaciones == null) return null;
+  return {
+    promedio:   d.totalCalificaciones ? d.calificacionPromedio ?? null : null,
+    total:      d.totalCalificaciones,
+    calificadas: d.totalCalificadas ?? d.totalCalificaciones,
+    atendidas:  d.totalAtendidas ?? d.atendidas ?? 0,
+    participacion: d.porcentajeParticipacion ?? null,
+    porTecnico: (d.calificacionPorResponsable ?? [])
+      .map((r) => ({
+        responsable: r.tecnicoNombre || 'Sin asignar',
+        promedio:    r.promedio ?? 0,
+        total:       r.totalCalificaciones ?? 0,
+      }))
+      .sort((a, b) => b.promedio - a.promedio || b.total - a.total),
   };
 }
 
@@ -355,17 +484,37 @@ const MESES = ['ene','feb','mar','abr','may','jun','jul','ago','set','oct','nov'
  * (ej. "2026-11-13T23:36:09", LocalDateTime de Java, que son las 18:36 en Lima).
  * JavaScript interpreta ese formato como hora LOCAL y quedaría 5 h desfasado.
  * Esta función agrega la "Z" para que se interprete como UTC.
- *  - Sin zona               → se agrega "Z".
- *  - Con "Z" u offset (±hh:mm) → sin cambios.
- *  - Solo fecha (YYYY-MM-DD) → sin cambios (JS ya la interpreta como UTC).
- *  - null, undefined o ''    → null.
+ * Algunos campos ya llegan con zona (OffsetDateTime, ej. "2026-12-04T15:02:05.73-05:00"):
+ * esos se convierten al mismo instante en UTC.
+ *  - Sin zona                         → se agrega "Z".
+ *  - Con "Z" u offset (±hh:mm, ±hhmm, ±hh) → el mismo instante en UTC ("…Z", con milisegundos).
+ *  - Más de 3 decimales (nanosegundos) → se recortan a milisegundos.
+ *  - Espacio en lugar de "T"           → se acepta.
+ *  - Solo fecha (YYYY-MM-DD) u otro texto → sin cambios.
+ *  - null, undefined o ''              → null.
  * Devuelve un string ISO (no un Date) para que los objetos mapeados sigan siendo
  * serializables; los componentes lo convierten con new Date() o formatFechaVisual.
  */
+const RE_FECHA_HORA = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2})?)(?:\.(\d+))?(Z|[+-]\d{2}(?::?\d{2})?)?$/i;
+
+/** "Z", "-05:00", "-0500" o "-05" → "Z" o "±hh:mm". */
+function normalizarZona(zona) {
+  if (/^z$/i.test(zona)) return 'Z';
+  const digitos = zona.slice(1).replace(':', '');
+  return `${zona[0]}${digitos.slice(0, 2)}:${digitos.slice(2, 4) || '00'}`;
+}
+
 export function parseFechaBackend(valor) {
   if (valor == null || valor === '') return null;
   if (typeof valor !== 'string') return valor;
-  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(valor) ? `${valor}Z` : valor;
+  const texto = valor.trim();
+  const partes = RE_FECHA_HORA.exec(texto);
+  if (!partes) return texto;
+  const [, fecha, hora, fraccion, zona] = partes;
+  const decimales = fraccion ? `.${fraccion.slice(0, 3)}` : '';
+  if (!zona) return `${fecha}T${hora}${decimales}Z`;
+  const instante = Date.parse(`${fecha}T${hora}${decimales}${normalizarZona(zona)}`);
+  return Number.isNaN(instante) ? texto : new Date(instante).toISOString();
 }
 
 export function formatFechaVisual(isoString, incluirHora = false) {

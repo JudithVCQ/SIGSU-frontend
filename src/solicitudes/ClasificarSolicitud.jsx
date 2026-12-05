@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { ROLES } from '../config/constants';
 import { formatearFechaHoraLima } from '../config/vigencia';
 import { estimarLimiteClasificacion } from '../utils/plazoSolicitud';
+import { etiquetaEstado } from '../services/mappers.js';
 import { useAuth } from '../hooks/useAuth';
 import { getSolicitudByCodigo as getMock, SOLICITUDES_MOCK } from '../mocks/solicitudes';
 import {
@@ -20,6 +21,9 @@ import { SkeletonDetalle } from '../components/Skeleton';
 import ErrorState from '../components/ErrorState';
 import { useToast } from '../components/Toast';
 import SolicitudesSolicitantePanel from '../components/SolicitudesSolicitantePanel';
+import ModalDuplicado from '../components/ModalDuplicado';
+import { estadoApiDe } from '../routes/vistasRapidas';
+import { nombreConVinculo } from '../utils/nombreConVinculo';
 import './solicitudes.css';
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
@@ -44,6 +48,7 @@ export default function ClasificarSolicitud() {
   const [errLoad, setErrLoad] = useState('');
   const [errSubmit, setErrSubmit] = useState('');
   const [successInfo, setSuccessInfo] = useState(null); // { message, estado, estadoApi, limiteResolucion, aviso }
+  const [principal, setPrincipal] = useState(null); // solicitud elegida como principal de un duplicado
   const toast = useToast();
   // Guarda el resultado y avisa: éxito (se cierra solo) o, si el estado no cambió, error
   const mostrarResultado = (info) => {
@@ -308,8 +313,8 @@ export default function ClasificarSolicitud() {
       <PageHead
         title={yaClasificada ? 'Editar clasificación' : 'Clasificar y priorizar solicitud'}
         text={yaClasificada
-          ? 'Modifica la categoría, prioridad, área responsable o plazo estimado para la atención.'
-          : 'Define categoría, prioridad, área responsable y plazo estimado para la atención.'}
+          ? 'Modifica la categoría, la prioridad o el área responsable. El plazo lo calcula el sistema.'
+          : 'Define la categoría, la prioridad y el área responsable. El plazo lo calcula el sistema.'}
       />
 
       {/* Resumen de la solicitud a clasificar */}
@@ -327,7 +332,7 @@ export default function ClasificarSolicitud() {
         <h2 style={{ marginTop: '12px' }}>{solicitud?.titulo}</h2>
         <p style={{ color: 'var(--muted)', fontSize: '13px', margin: '4px 0 12px 0' }}>
           <strong>Ubicación:</strong> {solicitud?.ubicacion}
-          {solicitud?.solicitante && ` · Solicitante: ${solicitud.solicitante}`}
+          {solicitud?.solicitante && ` · Solicitante: ${nombreConVinculo(solicitud.solicitante, solicitud.vinculoSolicitante)}`}
           {solicitud?.responsable && solicitud?.responsable !== 'Sin asignar' && (
             <span> · Responsable: <strong>{solicitud.responsable}</strong></span>
           )}
@@ -342,7 +347,18 @@ export default function ClasificarSolicitud() {
         <SolicitudesSolicitantePanel
           solicitanteId={solicitud?.solicitanteId}
           solicitanteNombre={solicitud?.solicitante}
+          solicitanteVinculo={solicitud?.vinculoSolicitante}
           excluirSolicitudId={solicitud?.id ?? solicitud?.codigo ?? id}
+          onMarcarDuplicada={solicitud && estadoApiDe(solicitud) !== 'CERRADA' ? setPrincipal : undefined}
+        />
+      )}
+
+      {principal && (
+        <ModalDuplicado
+          solicitud={solicitud}
+          principal={principal}
+          onCancelar={() => setPrincipal(null)}
+          onConfirmado={() => navigate('/supervisor/solicitudes')}
         />
       )}
 
@@ -400,8 +416,7 @@ export default function ClasificarSolicitud() {
             <section className="panel" style={{ padding: '20px', marginBottom: '20px' }}>
               <div>
                 <p style={{ margin: 0 }}>
-                  Estado actual: <strong>{successInfo.estado}</strong>
-                  {successInfo.estadoApi && <> ({successInfo.estadoApi})</>}.
+                  Estado actual: <strong>{etiquetaEstado(successInfo.estadoApi || successInfo.estado)}</strong>.
                 </p>
                 {successInfo.limiteResolucion && (
                   <p style={{ margin: '4px 0 0 0' }}>

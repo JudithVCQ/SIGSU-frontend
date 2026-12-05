@@ -1,0 +1,220 @@
+/* Política de plazos y feriados (administrador) */
+.politica-vigente,
+.politica-form,
+.feriados-form,
+.feriados-panel {
+  padding: 20px;
+  margin-bottom: 20px;
+}
+
+.politica-vigente h2,
+.politica-form h2,
+.feriados-form h2 {
+  margin: 0 0 12px;
+  font-size: 15px;
+}
+
+.politica-form h3 {
+  margin: 16px 0 8px;
+  font-size: 14px;
+}
+
+.politica-datos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin: 0 0 20px;
+}
+
+.politica-datos dt {
+  color: var(--texto-secundario);
+  font-size: 13px;
+}
+
+.politica-datos dd {
+  margin: 2px 0 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.politica-horario {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.politica-horario input,
+.feriados-campos input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+}
+
+/* La tabla se desplaza dentro de su contenedor en pantallas angostas */
+.politica-tabla {
+  overflow-x: auto;
+}
+
+.politica-tabla table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.politica-tabla th,
+.politica-tabla td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--borde);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.politica-tabla thead th {
+  color: var(--texto-secundario);
+  font-size: 13px;
+}
+
+.politica-tabla th small {
+  display: block;
+  color: var(--texto-secundario);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.politica-tabla .politica-input {
+  width: 84px;
+  min-height: 44px;
+}
+
+.politica-input[aria-invalid='true'] {
+  border-color: var(--peligro);
+}
+
+.politica-acciones {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.politica-nota {
+  margin: 8px 0 0;
+  text-align: right;
+}
+
+/* Políticas específicas por categoría (RF-042) */
+.politica-especificas {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--borde);
+}
+
+.politica-especificas > .muted-note {
+  margin: 0 0 12px;
+}
+
+.politica-categoria {
+  min-width: 0;
+  margin: 0 0 16px;
+  padding: 12px 16px 16px;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+}
+
+.politica-categoria legend {
+  padding: 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.politica-categoria-cabecera {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.politica-categoria-cabecera .field {
+  flex: 0 1 320px;
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.politica-categoria-cabecera .btn {
+  min-height: 44px;
+}
+
+.politica-especificas-agregar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.feriados-campos {
+  display: grid;
+  grid-template-columns: minmax(0, 200px) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+}
+
+.feriados-campos .field {
+  margin-bottom: 0;
+}
+
+.feriados-campos .btn {
+  min-height: 44px;
+}
+
+.feriados-version {
+  margin: 0 0 8px;
+}
+
+.feriados-lista {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.feriados-lista li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--borde);
+}
+
+.feriados-lista li:last-child {
+  border-bottom: 0;
+}
+
+.feriados-lista strong {
+  display: block;
+  font-size: 14px;
+}
+
+.feriados-lista time {
+  color: var(--texto-secundario);
+  font-size: 13px;
+}
+
+.feriados-eliminar {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+}
+
+@media (max-width: 1023px) {
+  .politica-horario {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 639px) {
+  .politica-horario,
+  .feriados-campos {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

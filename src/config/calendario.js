@@ -43,3 +43,14 @@ export const FERIADOS_PE = [
   '2026-12-09',
   '2026-12-25',
 ];
+
+// Feriados ya cargados de /api/feriados (services/feriados.js); si no, la lista fija
+let feriadosCargados = null;
+
+export function setFeriadosCargados(fechas) {
+  feriadosCargados = Array.isArray(fechas) && fechas.length > 0 ? fechas : null;
+}
+
+export function feriadosVigentes() {
+  return feriadosCargados ?? FERIADOS_PE;
+}

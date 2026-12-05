@@ -20,6 +20,7 @@ import EmptyState from '../components/EmptyState';
 import EvidenciasGaleria from '../components/EvidenciasGaleria';
 import ConfirmModal from '../components/ConfirmModal';
 import { useToast } from '../components/Toast';
+import PanelReapertura from '../components/PanelReapertura';
 import './solicitudes.css';
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
@@ -81,15 +82,27 @@ export default function RevisarCerrar() {
 
   useEffect(() => { cargar(); }, [cargar]);
 
+  const handleDecisionReapertura = (decision) => {
+    // Aprobada: el caso vuelve a atención y ya no hay nada que cerrar aquí
+    if (decision === 'APROBAR') {
+      navigate(`/solicitudes/${solicitud.codigo}`);
+      return;
+    }
+    // Rechazada: sigue Resuelta y ya se puede cerrar
+    setSolicitud((prev) => ({ ...prev, reaperturaPendiente: false, reaperturaId: null }));
+  };
+
   const handleConfirmarCierre = async () => {
     setModalOpen(false);
+    if (solicitud.reaperturaPendiente) return;
     setSubmitting(true);
     setErrSubmit('');
 
     if (USE_MOCKS) {
       const target = SOLICITUDES_MOCK.find((s) => s.codigo === (solicitud.codigo || id));
-      if (target) target.estado = 'Cerrada';
-      setSolicitud((prev) => ({ ...prev, estado: 'Cerrada' }));
+      const cierre = { estado: 'Cerrada', estadoApi: 'CERRADA', tipoCierre: 'RESUELTA', cerradaEn: new Date().toISOString() };
+      if (target) Object.assign(target, cierre);
+      setSolicitud((prev) => ({ ...prev, ...cierre }));
       setCerradaExito(true);
       toast.success(`Solicitud ${solicitud.codigo} cerrada con éxito.`);
       setSubmitting(false);
@@ -100,6 +113,7 @@ export default function RevisarCerrar() {
       // Invocar PUT /api/solicitudes/{id}/estado con CERRADA
       const updated = await cambiarEstado(solicitud.id, 'CERRADA', {
         observacion: observacion.trim() || 'Conformidad de servicio otorgada por el supervisor.',
+        tipoCierre: 'RESUELTA',
       });
 
       setSolicitud(updated);
@@ -204,8 +218,12 @@ export default function RevisarCerrar() {
         </div>
       )}
 
+      {!cerradaExito && solicitud.reaperturaPendiente && (
+        <PanelReapertura solicitud={solicitud} onDecidida={handleDecisionReapertura} />
+      )}
+
       {/* Datos del servicio y técnico */}
-      <section className="panel info-panel" style={{ marginBottom: '20px' }}>
+      <section className="panel info-panel resumen-solicitud" style={{ marginBottom: '20px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '8px' }}>
           <div className="row wrap">
             <span className="code">{solicitud.codigo}</span>
@@ -217,8 +235,8 @@ export default function RevisarCerrar() {
           </small>
         </div>
 
-        <h2 style={{ marginTop: '12px' }}>{solicitud.titulo}</h2>
-        <div className="info-grid" style={{ marginTop: '12px' }}>
+        <h2>{solicitud.titulo}</h2>
+        <div className="info-grid">
           <div><small>Categoría</small><span>{solicitud.categoria || '—'}</span></div>
           <div><small>Ubicación</small><span>{solicitud.ubicacion || '—'}</span></div>
           <div><small>Solicitante</small><span>{solicitud.solicitante || '—'}</span></div>
@@ -298,6 +316,13 @@ export default function RevisarCerrar() {
             />
           </label>
 
+          {solicitud.reaperturaPendiente && (
+            <p className="aviso-neutro" style={{ margin: '16px 0 0' }} id="cierre-bloqueado">
+              <Icon name="alert" size={16} />
+              Hay una reapertura pendiente de decisión
+            </p>
+          )}
+
           <div style={{ marginTop: '20px', display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
             <Button
               variant="secondary"
@@ -309,7 +334,7 @@ export default function RevisarCerrar() {
             <Button
               variant="primary"
               icon="check"
-              disabled={submitting}
+              disabled={submitting || solicitud.reaperturaPendiente}
               onClick={() => setModalOpen(true)}
             >
               {submitting ? 'Cerrando…' : 'Cerrar solicitud formalmente'}

@@ -34,10 +34,10 @@ describe('LoginPage', () => {
     expect(screen.getByText('Ejemplo ilustrativo')).toBeInTheDocument();
   });
 
-  it('ya no ofrece registrarse, ni menciona el portal del solicitante ni la nota de cuentas', () => {
+  it('ofrece registrarse y ya no menciona el portal del solicitante ni la nota de cuentas', () => {
     renderLogin();
-    expect(screen.queryByText(/Regístrate/i)).toBeNull();
-    expect(screen.queryByRole('link', { name: /reg[ií]strate/i })).toBeNull();
+    expect(screen.getByText(/¿No tienes cuenta\?/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Regístrate' })).toHaveAttribute('href', '/registro');
     expect(screen.queryByText(/portal del solicitante/i)).toBeNull();
     expect(screen.queryByText(/Las cuentas las crea el administrador/)).toBeNull();
   });

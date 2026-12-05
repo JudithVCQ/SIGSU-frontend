@@ -9,7 +9,7 @@ import {
   OFFSET_LIMA_HORAS,
   DIAS_HABILES,
   TRAMOS_HABILES,
-  FERIADOS_PE,
+  feriadosVigentes,
 } from '../config/calendario';
 
 const MS_MIN = 60000;
@@ -43,7 +43,7 @@ function inicioDia(msLima) {
  * @param {string[]} [feriados]  fechas 'AAAA-MM-DD'
  * @returns {Date|null} null si los datos no son válidos
  */
-export function sumarHorasHabiles(inicio, horas, feriados = FERIADOS_PE) {
+export function sumarHorasHabiles(inicio, horas, feriados = feriadosVigentes()) {
   if (!esFechaValida(inicio) || typeof horas !== 'number' || !Number.isFinite(horas) || horas < 0) {
     return null;
   }
@@ -75,7 +75,7 @@ export function sumarHorasHabiles(inicio, horas, feriados = FERIADOS_PE) {
  * Horas hábiles transcurridas entre dos instantes (0 si fin ≤ inicio).
  * @returns {number|null} null si los datos no son válidos
  */
-export function horasHabilesEntre(inicio, fin, feriados = FERIADOS_PE) {
+export function horasHabilesEntre(inicio, fin, feriados = feriadosVigentes()) {
   if (!esFechaValida(inicio) || !esFechaValida(fin)) return null;
   const finMs = fin.getTime() + OFFSET_MS;
   let cursor = inicio.getTime() + OFFSET_MS;

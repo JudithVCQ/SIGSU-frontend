@@ -9,7 +9,7 @@ import { getCategorias, getPrioridades } from '../services/catalogos.js';
 import { saludoSegunHora } from '../config/saludo';
 import { getDashboard } from '../services/dashboard.js';
 import { getSolicitudes } from '../services/solicitudes.js';
-import { calificacionDisponible, esVistaPreviaLocal, getResumenCalificaciones } from '../services/calificaciones.js';
+import { getResumenCalificaciones } from '../services/calificaciones.js';
 import PageHead from '../components/PageHead';
 import Button from '../components/Button';
 import KpiCard from '../components/KpiCard';
@@ -19,7 +19,9 @@ import { SkeletonFilas, SkeletonKpis } from '../components/Skeleton';
 import EmptyState from '../components/EmptyState';
 import ErrorState from '../components/ErrorState';
 import FormSelect from '../components/FormSelect';
-import { formatPromedio, textoPromedioCalificacion, describirParticipacion } from '../utils/formatoCalificacion';
+import {
+  promedioSobreCinco, textoPromedioCalificacion, describirParticipacion, textoHorasHabiles, textoPorcentaje,
+} from '../utils/formatoCalificacion';
 import './dashboard.css';
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
@@ -28,6 +30,12 @@ const FILTROS_VACIOS = { desde: '', hasta: '', categoriaId: '', prioridadId: '' 
 
 const ESTADOS_PENDIENTES = ['Pendiente', 'Registrada', 'En evaluación'];
 const ESTADOS_ATENDIDOS  = ['Resuelta', 'Cerrada'];
+// Duplicada confirmada: CERRADA con tipoCierre DUPLICADA; no cuenta como atendida (RN-015)
+const esDuplicada = (s) => s.tipoCierre === 'DUPLICADA';
+const esAtendida  = (s) => ESTADOS_ATENDIDOS.includes(s.estado) && !esDuplicada(s);
+
+/** Clase de la grilla de tarjetas según cuántas hay, para que ninguna quede sola en la última fila. */
+const CLASE_POR_CANTIDAD = { 5: 'kpi-cinco', 6: 'kpi-seis', 7: 'kpi-siete' };
 
 /**
  * Modo mocks: aplica los filtros del dashboard sobre la lista simulada.
@@ -44,9 +52,27 @@ function filtrarSolicitudesMock(lista, { desde, hasta, categoriaId, prioridadId 
   });
 }
 
+/** Modo mocks: totales por una clave, de mayor a menor. */
+function contarPor(lista, clave) {
+  const totales = new Map();
+  lista.forEach((s) => totales.set(clave(s), (totales.get(clave(s)) ?? 0) + 1));
+  return [...totales]
+    .map(([nombre, total]) => ({ nombre, total }))
+    .sort((a, b) => b.total - a.total);
+}
+
+/** Modo mocks: distribución de las solicitudes activas por prioridad y por responsable. */
+function distribucionesMock(lista) {
+  const activas = lista.filter((s) => !ESTADOS_ATENDIDOS.includes(s.estado));
+  return {
+    porPrioridad:   contarPor(activas, (s) => s.prioridad || 'Sin clasificar'),
+    porResponsable: contarPor(activas, (s) => s.responsable || 'Sin asignar'),
+  };
+}
+
 /** Modo mocks: indicadores calculados a partir de una lista filtrada. */
 function indicadoresDesdeLista(lista) {
-  const atendidas = lista.filter((s) => ESTADOS_ATENDIDOS.includes(s.estado)).length;
+  const atendidas = lista.filter(esAtendida).length;
   const porCat = new Map();
   lista
     .filter((s) => !ESTADOS_ATENDIDOS.includes(s.estado) && s.categoria)
@@ -57,11 +83,50 @@ function indicadoresDesdeLista(lista) {
       pendientes: lista.filter((s) => ESTADOS_PENDIENTES.includes(s.estado)).length,
       atendidas,
       vencidas:   lista.filter((s) => solicitudVencida(s)).length,
+      duplicadas: lista.filter(esDuplicada).length,
       porcentajeResuelto: lista.length ? Math.round((atendidas / lista.length) * 100) : 0,
-      tiempoPromedioAtencionHoras: 4,
+      tiempoPromedioAtencionHoras: atendidas ? 4 : null,
+      ...distribucionesMock(lista),
     },
     porCategoria: [...porCat].map(([nombre, total]) => ({ nombre, total })),
   };
+}
+
+/** Panel de barras: un total por categoría, prioridad o responsable. */
+function Distribucion({ id, titulo, subtitulo, datos, sinNombre, loading, error, onRetry, mensajeError, vacio }) {
+  const maximo = Math.max(...datos.map((d) => d.total), 1);
+  return (
+    <section className="panel workload" aria-labelledby={id}>
+      <div className="panel-head">
+        <div>
+          <h2 id={id}>{titulo}</h2>
+          <p>{subtitulo}</p>
+        </div>
+      </div>
+      {loading ? (
+        <SkeletonFilas filas={4} columnas={2} />
+      ) : error ? (
+        <ErrorState message={mensajeError} onRetry={onRetry} compact />
+      ) : datos.length === 0 ? (
+        <EmptyState title={vacio} text="Aún no hay solicitudes para mostrar." compact />
+      ) : (
+        datos.map((item) => {
+          const nombre = item.nombre || sinNombre;
+          return (
+            <div className="work-row" key={item.id ?? nombre}>
+              <div>
+                <span title={nombre}>{nombre}</span>
+                <b>{item.total}</b>
+              </div>
+              <div className="bar">
+                <i style={{ width: `${Math.round((item.total / maximo) * 100)}%` }} />
+              </div>
+            </div>
+          );
+        })
+      )}
+    </section>
+  );
 }
 
 export default function SupervisorDashboard() {
@@ -74,27 +139,11 @@ export default function SupervisorDashboard() {
   const [error,      setError]      = useState('');
   const [cargaCat,   setCargaCat]   = useState([]);
 
-  // Calificación del servicio: se carga aparte para que un fallo no afecte al resto del dashboard
-  const mostrarCalificacion = calificacionDisponible();
-  const [resumenCal, setResumenCal] = useState(null);
-  const [loadingCal, setLoadingCal] = useState(mostrarCalificacion);
-  const [errorCal,   setErrorCal]   = useState('');
-
-  const cargarCalificaciones = useCallback(async () => {
-    setLoadingCal(true);
-    setErrorCal('');
-    try {
-      setResumenCal(await getResumenCalificaciones());
-    } catch {
-      setErrorCal('No pudimos cargar las calificaciones. Inténtalo de nuevo.');
-    } finally {
-      setLoadingCal(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (mostrarCalificacion) cargarCalificaciones();
-  }, [mostrarCalificacion, cargarCalificaciones]);
+  // En mocks la calificación se carga aparte, para que un fallo no afecte al resto del dashboard.
+  // Con la API llega dentro de GET /api/dashboard (con los mismos filtros).
+  const [resumenMock, setResumenMock] = useState(null);
+  const [loadingMock, setLoadingMock] = useState(USE_MOCKS);
+  const [errorMock,   setErrorMock]   = useState('');
 
   const firstName = user?.nombre ? user.nombre.split(' ')[0] : 'Ana';
 
@@ -106,6 +155,26 @@ export default function SupervisorDashboard() {
   const hayFiltros    = Object.values(filtros).some(Boolean);
   const rangoInvalido = Boolean(filtros.desde && filtros.hasta && filtros.desde > filtros.hasta);
   const cambiarFiltro = (campo) => (valor) => setFiltros((f) => ({ ...f, [campo]: valor }));
+
+  const cargarCalificaciones = useCallback(async () => {
+    if (rangoInvalido) return;
+    setLoadingMock(true);
+    setErrorMock('');
+    try {
+      const solicitudIds = hayFiltros
+        ? filtrarSolicitudesMock(getSolicitudesMock(), filtros).map((s) => s.id)
+        : undefined;
+      setResumenMock(await getResumenCalificaciones({ solicitudIds }));
+    } catch {
+      setErrorMock('No pudimos cargar las calificaciones. Inténtalo de nuevo.');
+    } finally {
+      setLoadingMock(false);
+    }
+  }, [filtros, hayFiltros, rangoInvalido]);
+
+  useEffect(() => {
+    if (USE_MOCKS) cargarCalificaciones();
+  }, [cargarCalificaciones]);
 
   useEffect(() => {
     if (USE_MOCKS) return;
@@ -133,10 +202,12 @@ export default function SupervisorDashboard() {
       setKpis({
         total:      Number(SUPERVISOR_KPIS.totales),
         pendientes: all.filter(s => s.estado === 'Pendiente' || s.estado === 'Registrada' || s.estado === 'En evaluación').length,
-        atendidas:  all.filter(s => s.estado === 'Resuelta'  || s.estado === 'Cerrada').length,
+        atendidas:  all.filter(esAtendida).length,
         vencidas:   vencidasCount,
+        duplicadas: all.filter(esDuplicada).length,
         porcentajeResuelto: 89,
         tiempoPromedioAtencionHoras: 4,
+        ...distribucionesMock(all),
       });
       setCargaCat(CARGA_POR_CATEGORIA.map(c => ({ nombre: c.categoria, total: c.cantidad })));
       return;
@@ -159,7 +230,22 @@ export default function SupervisorDashboard() {
 
   useEffect(() => { cargar(); }, [cargar]);
 
-  const maxCat = cargaCat.length ? Math.max(...cargaCat.map(c => c.total), 1) : 1;
+  const resumenCal = USE_MOCKS ? resumenMock : kpis?.calificaciones ?? null;
+  const loadingCal = USE_MOCKS ? loadingMock : loading;
+  const errorCal   = USE_MOCKS
+    ? errorMock
+    : error ? 'No pudimos cargar las calificaciones. Inténtalo de nuevo.' : '';
+  const reintentarCal = USE_MOCKS ? cargarCalificaciones : cargar;
+  // Sin los campos en la respuesta, la calificación se oculta en lugar de mostrar ceros
+  const mostrarCalificacion = loadingCal || Boolean(errorCal) || resumenCal != null;
+  const participacion = USE_MOCKS
+    ? describirParticipacion(resumenCal?.total ?? 0, kpis?.atendidas)
+    : describirParticipacion(resumenCal?.calificadas, resumenCal?.atendidas, resumenCal?.participacion);
+  // Duplicadas (RF-028): se oculta si el backend no envía el campo
+  const mostrarDuplicadas = kpis?.duplicadas != null;
+  // Cinco tarjetas fijas, más duplicadas y calificación si llegan (5, 6 o 7)
+  const cantidadKpis = 5 + (mostrarDuplicadas ? 1 : 0) + (mostrarCalificacion ? 1 : 0);
+  const claseKpis = `kpi-supervisor ${CLASE_POR_CANTIDAD[cantidadKpis]}`;
 
   return (
     <div>
@@ -225,13 +311,17 @@ export default function SupervisorDashboard() {
       )}
 
       {loading ? (
-        <SkeletonKpis cantidad={mostrarCalificacion ? 5 : 4} />
+        <SkeletonKpis cantidad={cantidadKpis} className={claseKpis} />
       ) : !error && (
-      <div className="kpi-grid">
+      <div className={`kpi-grid ${claseKpis}`}>
         <KpiCard number={String(kpis?.total ?? 0)}      label="Solicitudes totales" />
         <KpiCard number={String(kpis?.atendidas ?? 0)}  label="Atendidas" tone="dark" />
-        <KpiCard number={`${kpis?.porcentajeResuelto ?? 0}%`} label="Porcentaje resuelto" tone="gold" />
+        <KpiCard number={textoPorcentaje(kpis?.porcentajeResuelto)} label="Porcentaje resuelto" tone="gold" />
         <KpiCard number={String(kpis?.vencidas ?? 0)}   label="Vencidas"             change="Superan plazo de atención" tone="danger" icon="alert" />
+        {mostrarDuplicadas && (
+          <KpiCard number={String(kpis.duplicadas)} label="Duplicadas" change="Cerradas como duplicadas" icon="layers" />
+        )}
+        <KpiCard number={textoHorasHabiles(kpis?.tiempoPromedioAtencionHoras)} label="Tiempo promedio de atención" icon="clock" />
         {mostrarCalificacion && (
           <KpiCard
             number={loadingCal ? '…' : errorCal ? '—' : textoPromedioCalificacion(resumenCal)}
@@ -239,7 +329,7 @@ export default function SupervisorDashboard() {
             change={
               errorCal ? 'No se pudo cargar'
                 : loadingCal ? ''
-                : `Participación: ${describirParticipacion(resumenCal?.total ?? 0, kpis?.atendidas)}`
+                : `Participación: ${participacion}`
             }
             icon="check"
           />
@@ -273,33 +363,45 @@ export default function SupervisorDashboard() {
           )}
         </section>
 
-        <aside className="panel workload">
-          <div className="panel-head">
-            <div>
-              <h2>Carga por categoría</h2>
-              <p>Solicitudes activas</p>
-            </div>
-          </div>
-          {loading ? (
-            <SkeletonFilas filas={4} columnas={2} />
-          ) : error ? (
-            <ErrorState message="No pudimos cargar la carga por categoría." onRetry={cargar} compact />
-          ) : cargaCat.length === 0 ? (
-            <EmptyState title="Sin datos por categoría" text="Aún no hay solicitudes activas para mostrar." compact />
-          ) : (
-            cargaCat.map((item) => (
-              <div className="work-row" key={item.nombre ?? item.categoria}>
-                <div>
-                  <span>{item.nombre ?? item.categoria}</span>
-                  <b>{item.total ?? item.cantidad}</b>
-                </div>
-                <div className="bar">
-                  <i style={{ width: `${Math.round(((item.total ?? item.cantidad) / maxCat) * 100)}%` }} />
-                </div>
-              </div>
-            ))
-          )}
-        </aside>
+        <Distribucion
+          id="dist-categoria-titulo"
+          titulo="Carga por categoría"
+          subtitulo="Solicitudes activas"
+          datos={cargaCat}
+          sinNombre="Sin categoría"
+          loading={loading}
+          error={error}
+          onRetry={cargar}
+          mensajeError="No pudimos cargar la carga por categoría."
+          vacio="Sin datos por categoría"
+        />
+      </div>
+
+      <div className="dashboard-distribuciones">
+        <Distribucion
+          id="dist-prioridad-titulo"
+          titulo="Distribución por prioridad"
+          subtitulo="Solicitudes por prioridad"
+          datos={kpis?.porPrioridad ?? []}
+          sinNombre="Sin clasificar"
+          loading={loading}
+          error={error}
+          onRetry={cargar}
+          mensajeError="No pudimos cargar la distribución por prioridad."
+          vacio="Sin datos por prioridad"
+        />
+        <Distribucion
+          id="dist-responsable-titulo"
+          titulo="Distribución por responsable"
+          subtitulo="Solicitudes por responsable"
+          datos={kpis?.porResponsable ?? []}
+          sinNombre="Sin asignar"
+          loading={loading}
+          error={error}
+          onRetry={cargar}
+          mensajeError="No pudimos cargar la distribución por responsable."
+          vacio="Sin datos por responsable"
+        />
       </div>
 
       {mostrarCalificacion && (
@@ -308,24 +410,21 @@ export default function SupervisorDashboard() {
             <div>
               <h2 id="cal-tecnicos-titulo">Calificación por técnico</h2>
               <p>Promedio de las calificaciones de los solicitantes (1 a 5)</p>
-              {esVistaPreviaLocal() && (
-                <p className="muted-note">Vista previa: solo incluye calificaciones registradas en este navegador.</p>
-              )}
             </div>
           </div>
           {loadingCal ? (
             <SkeletonFilas filas={3} columnas={2} />
           ) : errorCal ? (
-            <ErrorState message={errorCal} onRetry={cargarCalificaciones} compact />
+            <ErrorState message={errorCal} onRetry={reintentarCal} compact />
           ) : !resumenCal?.porTecnico?.length ? (
-            <EmptyState icon="check" title="Aún no hay calificaciones" text="Aparecerán cuando los solicitantes califiquen la atención." compact />
+            <EmptyState icon="check" title="Sin calificaciones" text="Aparecerán cuando los solicitantes califiquen la atención." compact />
           ) : (
             resumenCal.porTecnico.map((t) => (
               <div className="work-row" key={t.responsable}>
                 <div>
-                  <span>{t.responsable}</span>
+                  <span title={t.responsable}>{t.responsable}</span>
                   <b>
-                    {formatPromedio(t.promedio)} / 5 · {t.total} {t.total === 1 ? 'calificación' : 'calificaciones'}
+                    {promedioSobreCinco(t.promedio)} · {t.total} {t.total === 1 ? 'calificación' : 'calificaciones'}
                   </b>
                 </div>
                 <div className="bar">
