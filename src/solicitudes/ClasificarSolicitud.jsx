@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ROLES } from '../config/constants';
-import { formatearFechaHoraLima } from '../config/vigencia';
+import { formatearFechaHoraLima, obtenerFechaRegistro } from '../config/vigencia';
+import { estaVencido } from '../utils/horasHabiles';
 import { estimarLimiteClasificacion } from '../utils/plazoSolicitud';
 import { etiquetaEstado } from '../services/mappers.js';
 import { useAuth } from '../hooks/useAuth';
@@ -27,6 +28,21 @@ import { nombreConVinculo } from '../utils/nombreConVinculo';
 import './solicitudes.css';
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
+
+/**
+ * Aviso informativo (no es un error) cuando el límite de resolución ya pasó: se cuenta
+ * desde el registro (RN-012), así que puede nacer vencido; vencer solo alerta (RN-014).
+ */
+function AvisoLimiteVencido({ limite, solicitud }) {
+  if (!estaVencido(limite, new Date())) return null;
+  const registro = obtenerFechaRegistro(solicitud);
+  const desde = registro ? ` (${formatearFechaHoraLima(registro)})` : '';
+  return (
+    <p className="aviso-neutro" role="status" style={{ margin: '6px 0 0' }}>
+      Este límite ya venció: se cuenta desde el registro{desde}. La solicitud quedará marcada como vencida.
+    </p>
+  );
+}
 
 export default function ClasificarSolicitud() {
   const { id } = useParams();
@@ -424,6 +440,9 @@ export default function ClasificarSolicitud() {
                     <strong>{formatearFechaHoraLima(new Date(successInfo.limiteResolucion))} (hora de Lima)</strong>
                   </p>
                 )}
+                {successInfo.limiteResolucion && (
+                  <AvisoLimiteVencido limite={new Date(successInfo.limiteResolucion)} solicitud={solicitud} />
+                )}
                 <div style={{ marginTop: '12px', display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                   <Button
                     variant="primary"
@@ -555,6 +574,7 @@ export default function ClasificarSolicitud() {
                           : 'No se pudo estimar: falta la fecha de registro.'}
                     </span>
                   )}
+                  {limite?.fecha && <AvisoLimiteVencido limite={limite.fecha} solicitud={solicitud} />}
                 </div>
               </div>
 

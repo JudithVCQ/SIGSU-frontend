@@ -172,6 +172,63 @@ describe('ClasificarSolicitud: vista previa del límite (RN-012, RN-013)', () =>
   });
 });
 
+describe('ClasificarSolicitud: aviso de límite ya vencido', () => {
+  // Registro: lunes 23 nov 08:00 en Lima. BAJA (72 h hábiles) → jueves 3 dic 17:00 en Lima
+  const creadoEn = '2026-11-23T13:00:00Z';
+  const registrada = conEstado('REGISTRADA', 'Registrada', {
+    categoriaId: null, categoria: '', prioridadId: null, prioridad: '', areaId: null, area: '', creadoEn,
+  });
+  const textoAviso = /^Este límite ya venció: se cuenta desde el registro \(.+\)\. La solicitud quedará marcada como vencida\.$/;
+
+  afterEach(() => { vi.useRealTimers(); });
+
+  async function abrir({ ahora, prioridad = { id: 3, codigo: 'BAJA', nombre: 'Baja', nivel: 3, activo: true }, trasClasificar }) {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(ahora));
+    const s = await modoApi();
+    vi.spyOn(s.catalogos, 'getCategorias').mockResolvedValue([{ id: 1, nombre: 'Mantenimiento', activo: true }]);
+    vi.spyOn(s.catalogos, 'getPrioridades').mockResolvedValue([prioridad]);
+    vi.spyOn(s.catalogos, 'getAreas').mockResolvedValue([{ id: 1, nombre: 'TI', activo: true }]);
+    vi.spyOn(s.solicitudes, 'getSolicitudAny').mockResolvedValue(registrada);
+    if (trasClasificar) vi.spyOn(s.solicitudes, 'clasificarSolicitud').mockResolvedValue(trasClasificar);
+    const { default: ClasificarSolicitud } = await import('../solicitudes/ClasificarSolicitud.jsx');
+    await renderEn('/supervisor/solicitudes/7/clasificar', '/supervisor/solicitudes/:id/clasificar', ClasificarSolicitud);
+    const combo = await screen.findByRole('combobox', { name: /^Prioridad/ });
+    fireEvent.change(combo, { target: { value: String(prioridad.id) } });
+    fireEvent.change(screen.getByRole('combobox', { name: /^Categoría/ }), { target: { value: '1' } });
+    fireEvent.change(screen.getByRole('combobox', { name: /^Área/ }), { target: { value: '1' } });
+  }
+
+  it('vista previa vencida: muestra el límite y el aviso informativo con la fecha de registro', async () => {
+    await abrir({ ahora: '2026-12-04T15:00:00Z' });
+    expect(document.querySelector('.limite-resolucion')).toHaveTextContent(/3 dic\.? 2026/);
+    const aviso = screen.getByText(textoAviso);
+    expect(aviso).toHaveClass('aviso-neutro');
+    expect(aviso).toHaveAttribute('role', 'status');
+    expect(aviso).toHaveTextContent(/registro \(23 nov\.? 2026/);
+    // Es un aviso, no un error
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('vista previa vigente: no muestra el aviso', async () => {
+    await abrir({ ahora: '2026-12-01T15:00:00Z' });
+    expect(document.querySelector('.limite-resolucion')).toHaveTextContent(/3 dic\.? 2026/);
+    expect(screen.queryByText(textoAviso)).not.toBeInTheDocument();
+  });
+
+  it('límite devuelto por el backend ya vencido: muestra el aviso tras guardar', async () => {
+    await abrir({
+      ahora: '2026-12-01T15:00:00Z',
+      trasClasificar: conEstado('EN_EVALUACION', 'En evaluación', { creadoEn, limiteResolucion: '2026-11-30T22:00:00Z' }),
+    });
+    expect(screen.queryByText(textoAviso)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Guardar/ }));
+    expect(await screen.findByText(/Solicitud clasificada con éxito|Clasificación actualizada con éxito/)).toBeInTheDocument();
+    expect(screen.getByText(/Límite de resolución:/)).toHaveTextContent(/30 nov\.? 2026/);
+    expect(screen.getByText(textoAviso)).toHaveTextContent(/registro \(23 nov\.? 2026/);
+  });
+});
+
 describe('AsignarTecnico: estado tras asignar', () => {
   async function preparar({ cambiarEstadoImpl }) {
     const s = await modoApi();
