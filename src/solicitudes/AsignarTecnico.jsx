@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { getSolicitudesMock, SOLICITUDES_MOCK } from '../mocks/solicitudes';
 import {
@@ -13,6 +13,9 @@ import { getAreas } from '../services/catalogos.js';
 import { getDashboard } from '../services/dashboard.js';
 import { getErrorMessage } from '../services/apiClient.js';
 import { mensajeBackend } from './mensajeBackend';
+import { faltaAvanzarA } from '../utils/cambioEstado';
+import { estadoApiDe } from '../routes/vistasRapidas';
+import { avisarCambioSolicitudes } from '../services/eventosSolicitudes.js';
 import PageHead from '../components/PageHead';
 import Button from '../components/Button';
 import Badge from '../components/Badge';
@@ -52,9 +55,11 @@ export default function AsignarTecnico() {
   // Reasignación (RF-016): se decide al cargar, para que no cambie tras asignar por primera vez
   const [reasignacion,    setReasignacion]    = useState(false);
   const toast = useToast();
+  const enCurso = useRef(false);
   // Guarda el resultado y avisa: éxito (se cierra solo) o, si el estado no cambió, error
   const mostrarResultado = (info) => {
     setSuccessInfo(info);
+    avisarCambioSolicitudes(); // los contadores del menú se recargan
     if (info.aviso) toast.error(info.aviso);
     else toast.success(info.message);
   };
@@ -205,12 +210,23 @@ export default function AsignarTecnico() {
   const handleConfirmAsignar = async () => {
     setModalOpen(false);
     if (!selectedTecnicoId || !solicitud) return;
+    // Una sola asignación a la vez (un doble clic no repite las llamadas)
+    if (enCurso.current) return;
+    enCurso.current = true;
+    try {
+      await asignarOReasignar();
+    } finally {
+      enCurso.current = false;
+    }
+  };
 
+  const asignarOReasignar = async () => {
     const tecnicoObj = tecnicos.find((t) => String(t.id) === String(selectedTecnicoId));
     setSubmitting(true);
     setErrGeneral('');
 
-    // RF-016: reasignar solo cambia el responsable; el estado y los plazos no cambian
+    // RF-016: reasignar solo cambia el responsable; el estado y los plazos no cambian,
+    // así que aquí nunca se llama a PUT /estado
     if (reasignacion) {
       const nombre = tecnicoObj?.nombre || 'el técnico seleccionado';
       const message = `Técnico reasignado. Ahora el responsable es ${nombre}.`;
@@ -245,7 +261,9 @@ export default function AsignarTecnico() {
       const target = SOLICITUDES_MOCK.find((s) => s.codigo === (solicitud.codigo || id));
       if (target) {
         target.responsable = tecnicoObj?.nombre || 'Técnico asignado';
+        target.responsableId = tecnicoObj?.id ?? null;
         target.estado = 'Asignada';
+        target.estadoApi = 'ASIGNADA';
       }
       setSolicitud((prev) => ({
         ...prev,
@@ -274,9 +292,10 @@ export default function AsignarTecnico() {
         aviso = `Técnico asignado, pero no se pudo consultar el estado actual: ${mensajeBackend(errGet)}`;
       }
 
-      // 3. Si no avanzó sola a ASIGNADA, intentar PUT /estado. Si falla, se informa
-      //    el error del backend y se muestra el estado REAL (nunca "Asignada" por defecto).
-      if (actual && actual.estadoApi !== 'ASIGNADA') {
+      // 3. Solo si sigue antes de ASIGNADA, intentar PUT /estado (si ya está en ASIGNADA o
+      //    más adelante no se llama: duplicaría la entrada del historial). Si falla, se
+      //    informa el error del backend y se muestra el estado REAL (nunca "Asignada" por defecto).
+      if (actual && faltaAvanzarA(estadoApiDe(actual), 'ASIGNADA')) {
         try {
           actual = await cambiarEstado(solicitud.id, 'ASIGNADA', {
             observacion: `Técnico asignado: ${tecnicoObj?.nombre || selectedTecnicoId}`,

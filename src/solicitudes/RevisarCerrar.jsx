@@ -8,7 +8,10 @@ import {
   cambiarEstado,
 } from '../services/solicitudes.js';
 import { getErrorMessage } from '../services/apiClient.js';
+import { avisarCambioSolicitudes } from '../services/eventosSolicitudes.js';
 import { formatFechaVisual } from '../services/mappers.js';
+import { estadoApiDe } from '../routes/vistasRapidas';
+import { useMigaActual } from '../hooks/useMigaActual';
 import PageHead from '../components/PageHead';
 import Button from '../components/Button';
 import Badge from '../components/Badge';
@@ -18,6 +21,7 @@ import { SkeletonDetalle } from '../components/Skeleton';
 import ErrorState from '../components/ErrorState';
 import EmptyState from '../components/EmptyState';
 import EvidenciasGaleria from '../components/EvidenciasGaleria';
+import ActividadSolicitud, { construirActividad } from '../components/ActividadSolicitud';
 import ConfirmModal from '../components/ConfirmModal';
 import { useToast } from '../components/Toast';
 import PanelReapertura from '../components/PanelReapertura';
@@ -53,9 +57,10 @@ export default function RevisarCerrar() {
       } else {
         setSolicitud(s);
         setEvidencias(s.evidencias || []);
+        // En orden cronológico, como lo devuelve el backend
         setHistorial([
-          { id: 1, estadoOrigen: 'En atención', estadoDestino: 'Resuelta', cambiadoPor: s.responsable, observacion: 'Solución registrada', tiempo: s.fecha },
-          { id: 2, estadoOrigen: 'Asignada', estadoDestino: 'En atención', cambiadoPor: s.responsable, observacion: 'Inicio de labores', tiempo: s.fecha },
+          { id: 1, estadoOrigen: 'Asignada', estadoDestino: 'En atención', cambiadoPor: s.responsable, observacion: 'Inicio de labores', tiempo: s.fecha },
+          { id: 2, estadoOrigen: 'En atención', estadoDestino: 'Resuelta', cambiadoPor: s.responsable, observacion: 'Solución registrada', tiempo: s.fecha },
         ]);
       }
       setLoading(false);
@@ -82,6 +87,13 @@ export default function RevisarCerrar() {
 
   useEffect(() => { cargar(); }, [cargar]);
 
+  // Con una reapertura pendiente la tarea es decidirla, no cerrar (RN-016). Tras rechazarla
+  // (reaperturaPendiente pasa a false) vuelve a ser "Revisar y cerrar".
+  const revisandoReapertura = Boolean(solicitud?.reaperturaPendiente)
+    && !cerradaExito
+    && estadoApiDe(solicitud) === 'RESUELTA';
+  useMigaActual(revisandoReapertura ? 'Revisar reapertura' : '');
+
   const handleDecisionReapertura = (decision) => {
     // Aprobada: el caso vuelve a atención y ya no hay nada que cerrar aquí
     if (decision === 'APROBAR') {
@@ -104,6 +116,7 @@ export default function RevisarCerrar() {
       if (target) Object.assign(target, cierre);
       setSolicitud((prev) => ({ ...prev, ...cierre }));
       setCerradaExito(true);
+      avisarCambioSolicitudes();
       toast.success(`Solicitud ${solicitud.codigo} cerrada con éxito.`);
       setSubmitting(false);
       return;
@@ -118,6 +131,7 @@ export default function RevisarCerrar() {
 
       setSolicitud(updated);
       setCerradaExito(true);
+      avisarCambioSolicitudes();
       toast.success(`Solicitud ${updated?.codigo || solicitud.codigo} cerrada con éxito.`);
     } catch (err) {
       setErrSubmit(getErrorMessage(err, 'No se pudo cerrar la solicitud. Verifica permisos o estado.'));
@@ -188,10 +202,17 @@ export default function RevisarCerrar() {
         <Icon name="arrow" size={18} /> Volver a solicitudes
       </button>
 
-      <PageHead
-        title="Revisar y cerrar solicitud"
-        text="Verifica la solución técnica y evidencias antes de otorgar la conformidad formal."
-      />
+      {revisandoReapertura ? (
+        <PageHead
+          title="Revisar reapertura"
+          text="El solicitante pidió reabrir el caso. Decide si vuelve a atención o sigue resuelto."
+        />
+      ) : (
+        <PageHead
+          title="Revisar y cerrar solicitud"
+          text="Verifica la solución técnica y evidencias antes de otorgar la conformidad formal."
+        />
+      )}
 
       {/* Tras el cierre: la confirmación va en un toast; aquí quedan el estado y los siguientes pasos */}
       {cerradaExito && (
@@ -271,32 +292,18 @@ export default function RevisarCerrar() {
         {evidencias.length === 0 ? (
           <EmptyState icon="image" title="Sin evidencias" text="No se adjuntaron archivos de evidencia a esta solicitud." compact />
         ) : (
-          <EvidenciasGaleria evidencias={evidencias} style={{ marginTop: '12px' }} />
+          <EvidenciasGaleria evidencias={evidencias} solicitud={solicitud} style={{ marginTop: '12px' }} />
         )}
       </section>
 
-      {/* Historial de transiciones */}
-      <section className="panel timeline" style={{ marginBottom: '24px' }}>
-        <h2 style={{ fontSize: '16px' }}>Trazabilidad del ciclo de atención</h2>
-        {historial.length === 0 ? (
-          <EmptyState title="Sin registros en el historial" compact />
-        ) : (
-          [...historial].reverse().map((h, idx) => (
-            <div className="timeline-item" key={h.id ?? idx}>
-              <div className={`timeline-dot ${idx === 0 ? 'active' : ''}`}>
-                {idx === 0 && <Icon name="check" size={12} />}
-              </div>
-              <div>
-                <strong>{h.estadoOrigen} → {h.estadoDestino}</strong>
-                {/* Actor y observación en líneas separadas; sin actor, solo la observación */}
-                {(h.actorNombre || h.cambiadoPor) && <p>Registrado por {h.actorNombre || h.cambiadoPor}</p>}
-                {h.observacion && <p>{h.observacion}</p>}
-                <small>{h.tiempo || h.cambiadoEn || ''}</small>
-              </div>
-            </div>
-          ))
-        )}
-      </section>
+      {/* Historial de transiciones (RF-022): misma línea de tiempo que la Actividad del
+          detalle, de lo más antiguo a lo más reciente */}
+      <div style={{ marginBottom: '24px' }}>
+        <ActividadSolicitud
+          titulo="Trazabilidad del ciclo de atención"
+          eventos={construirActividad({ solicitud, historial })}
+        />
+      </div>
 
       {/* Formulario de cierre si aún no está cerrada */}
       {!cerradaExito && (

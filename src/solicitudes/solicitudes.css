@@ -1441,18 +1441,26 @@ a.etiqueta-calificar:hover {
   padding-bottom: 18px;
 }
 
-/* Hilo vertical entre eventos (sin línea tras el último) */
+/* Hilo vertical continuo: va del centro de un punto al centro del siguiente, por detrás
+   de las marcas (sin línea tras el último) */
 .actividad-item:not(:last-child)::before {
   content: '';
   position: absolute;
   left: 15px;
-  top: 32px;
-  bottom: 2px;
-  width: 1px;
+  top: 16px;
+  bottom: -16px;
+  width: 2px;
+  margin-left: -0.5px;
   background: var(--borde);
 }
 
-.actividad-marca { display: grid; justify-items: center; align-items: start; }
+.actividad-marca {
+  display: grid;
+  justify-items: center;
+  align-items: start;
+  position: relative;
+  z-index: 1;
+}
 
 .actividad-punto {
   width: 24px;
@@ -1473,8 +1481,24 @@ a.etiqueta-calificar:hover {
 
 .actividad-ultimo .actividad-marca .avatar { box-shadow: 0 0 0 2px var(--primario); }
 
-.actividad-cuerpo { min-width: 0; }
+.actividad-cuerpo { min-width: 0; padding-top: 6px; }
 .actividad-cuerpo .comment-head strong { font-size: 14px; }
+
+/* Cambios de estado y eventos: título, actor, observación y fecha en línea secundaria */
+.actividad-titulo {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--texto);
+  overflow-wrap: anywhere;
+}
+
+.actividad-fecha {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--texto-terciario);
+}
 
 .actividad-texto {
   font-size: 14px;
@@ -1618,4 +1642,107 @@ a.etiqueta-calificar:hover {
 .aviso-duplicada a {
   color: var(--primario);
   font-weight: 600;
+}
+
+/* Autor de la evidencia (EvidenciaCard) */
+.evidence .evidence-autor {
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.evidence-autor-rol {
+  font-weight: 600;
+  color: var(--texto);
+}
+
+/* Confirmación antes de subir evidencias (ModalSubirEvidencias) */
+.subir-ev-modal {
+  width: min(520px, 100%);
+  max-height: calc(100vh - 40px);
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+}
+
+.subir-ev-modal:focus {
+  outline: none;
+}
+
+.subir-ev-modal .subir-ev-modal-icono {
+  background: var(--primario-suave);
+  color: var(--primario);
+}
+
+.subir-ev-lista {
+  list-style: none;
+  margin: 0 0 24px;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+  text-align: left;
+}
+
+.subir-ev-item {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid var(--borde);
+  border-radius: 10px;
+  padding: 8px;
+}
+
+.subir-ev-thumb {
+  width: 56px;
+  height: 56px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--neutro);
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+
+.subir-ev-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.subir-ev-datos {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.subir-ev-datos strong {
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.subir-ev-datos small {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.subir-ev-repetida {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--aviso);
+  background: var(--aviso-fondo);
+  border-radius: 6px;
+  padding: 2px 6px;
+  justify-self: start;
+}
+
+.subir-ev-modal .subir-ev-quitar {
+  width: 44px;
+  height: 44px;
 }

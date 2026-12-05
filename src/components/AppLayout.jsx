@@ -11,6 +11,7 @@ import { useAuth } from '../hooks/useAuth';
 import { useSidebarContraido } from '../hooks/useSidebarContraido';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { useTrampaFoco } from '../hooks/useTrampaFoco';
+import { MigaActualContext } from '../hooks/useMigaActual';
 import { NAV_BY_ROLE } from '../routes/navConfig';
 import Sidebar from './Sidebar';
 import Header from './Header';
@@ -23,6 +24,8 @@ export default function AppLayout() {
   const bp = useBreakpoint();
   const location = useLocation();
   const sidebarRef = useRef(null);
+  // Última miga fijada por la página actual (useMigaActual): { ruta, etiqueta } o null
+  const [migaActual, setMigaActual] = useState(null);
 
   // El menú queda abierto solo para la ubicación y el tamaño en que se abrió:
   // al navegar o cambiar de tamaño se cierra sin necesidad de un efecto.
@@ -76,9 +79,12 @@ export default function AppLayout() {
           usuario={user}
           onAbrirMenu={modo === 'drawer' ? alternarAbierto : undefined}
           menuAbierto={drawerAbierto}
+          migaActual={migaActual}
         />
         <main className="content">
-          <Outlet />
+          <MigaActualContext.Provider value={setMigaActual}>
+            <Outlet />
+          </MigaActualContext.Provider>
         </main>
       </div>
       <BottomNav items={items} />

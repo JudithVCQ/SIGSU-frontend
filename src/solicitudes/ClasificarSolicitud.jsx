@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ROLES } from '../config/constants';
-import { formatearFechaHoraLima } from '../config/vigencia';
+import { formatearFechaHoraLima, obtenerFechaRegistro } from '../config/vigencia';
+import { estaVencido } from '../utils/horasHabiles';
 import { estimarLimiteClasificacion } from '../utils/plazoSolicitud';
 import { etiquetaEstado } from '../services/mappers.js';
 import { useAuth } from '../hooks/useAuth';
@@ -12,6 +13,8 @@ import {
   cambiarEstado,
 } from '../services/solicitudes.js';
 import { mensajeBackend } from './mensajeBackend';
+import { faltaAvanzarA } from '../utils/cambioEstado';
+import { avisarCambioSolicitudes } from '../services/eventosSolicitudes.js';
 import { getCategorias, getPrioridades, getAreas } from '../services/catalogos.js';
 import PageHead from '../components/PageHead';
 import Button from '../components/Button';
@@ -27,6 +30,21 @@ import { nombreConVinculo } from '../utils/nombreConVinculo';
 import './solicitudes.css';
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
+
+/**
+ * Aviso informativo (no es un error) cuando el límite de resolución ya pasó: se cuenta
+ * desde el registro (RN-012), así que puede nacer vencido; vencer solo alerta (RN-014).
+ */
+function AvisoLimiteVencido({ limite, solicitud }) {
+  if (!estaVencido(limite, new Date())) return null;
+  const registro = obtenerFechaRegistro(solicitud);
+  const desde = registro ? ` (${formatearFechaHoraLima(registro)})` : '';
+  return (
+    <p className="aviso-neutro" role="status" style={{ margin: '6px 0 0' }}>
+      Este límite ya venció: se cuenta desde el registro{desde}. La solicitud quedará marcada como vencida.
+    </p>
+  );
+}
 
 export default function ClasificarSolicitud() {
   const { id } = useParams();
@@ -53,10 +71,18 @@ export default function ClasificarSolicitud() {
   // Guarda el resultado y avisa: éxito (se cierra solo) o, si el estado no cambió, error
   const mostrarResultado = (info) => {
     setSuccessInfo(info);
+    avisarCambioSolicitudes(); // los contadores del menú se recargan
     if (info.aviso) toast.error(info.aviso);
     else toast.success(info.message);
   };
   const [tried, setTried] = useState(false);
+
+  // Tras guardar: vuelve a mostrar el formulario con los valores vigentes
+  const editarDeNuevo = () => {
+    setSuccessInfo(null);
+    setErrSubmit('');
+    setTried(false);
+  };
 
   // Carga inicial de solicitud y catálogos
   const cargar = useCallback(() => {
@@ -190,6 +216,8 @@ export default function ClasificarSolicitud() {
   // Envío del formulario
   const handleSubmit = async (e) => {
     e.preventDefault();
+    // Un doble envío no repite las llamadas (cada una deja una entrada en el historial)
+    if (submitting) return;
     setTried(true);
     setErrSubmit('');
     setSuccessInfo(null);
@@ -254,9 +282,11 @@ export default function ClasificarSolicitud() {
       const limiteGuardado = actual?.limiteResolucion ?? null;
       let aviso = '';
 
-      // 2. Solo si la respuesta sigue en REGISTRADA, pasarla a EN_EVALUACION. Si el backend
-      //    lo rechaza, se avisa y se muestra el estado real (la clasificación sí quedó guardada).
-      if (actual?.estadoApi === 'REGISTRADA') {
+      // 2. Solo si la respuesta sigue antes de EN_EVALUACION (REGISTRADA), pasarla a
+      //    EN_EVALUACION; si ya está ahí o más adelante, no se llama (duplicaría el historial).
+      //    Si el backend lo rechaza, se avisa y se muestra el estado real (la clasificación
+      //    sí quedó guardada).
+      if (actual && faltaAvanzarA(estadoApiDe(actual), 'EN_EVALUACION')) {
         try {
           actual = await cambiarEstado(solicitud.id, 'EN_EVALUACION', { observacion: 'Solicitud clasificada' });
         } catch (errEstado) {
@@ -264,7 +294,13 @@ export default function ClasificarSolicitud() {
         }
       }
 
-      if (actual) setSolicitud(actual);
+      if (actual) {
+        setSolicitud(actual);
+        // El formulario de "Editar clasificación" parte de lo que quedó guardado
+        if (actual.categoriaId) setCategoriaId(String(actual.categoriaId));
+        if (actual.prioridadId) setPrioridadId(String(actual.prioridadId));
+        if (actual.areaId) setAreaId(String(actual.areaId));
+      }
       mostrarResultado({
         message: yaClasificada ? 'Clasificación actualizada con éxito.' : 'Solicitud clasificada con éxito.',
         estado: actual?.estado ?? 'Desconocido',
@@ -311,10 +347,14 @@ export default function ClasificarSolicitud() {
       </button>
 
       <PageHead
-        title={yaClasificada ? 'Editar clasificación' : 'Clasificar y priorizar solicitud'}
-        text={yaClasificada
-          ? 'Modifica la categoría, la prioridad o el área responsable. El plazo lo calcula el sistema.'
-          : 'Define la categoría, la prioridad y el área responsable. El plazo lo calcula el sistema.'}
+        title={successInfo
+          ? 'Clasificación guardada'
+          : (yaClasificada ? 'Editar clasificación' : 'Clasificar y priorizar solicitud')}
+        text={successInfo
+          ? 'Elige el siguiente paso o vuelve a editar la clasificación.'
+          : (yaClasificada
+            ? 'Modifica la categoría, la prioridad o el área responsable. El plazo lo calcula el sistema.'
+            : 'Define la categoría, la prioridad y el área responsable. El plazo lo calcula el sistema.')}
       />
 
       {/* Resumen de la solicitud a clasificar */}
@@ -424,6 +464,9 @@ export default function ClasificarSolicitud() {
                     <strong>{formatearFechaHoraLima(new Date(successInfo.limiteResolucion))} (hora de Lima)</strong>
                   </p>
                 )}
+                {successInfo.limiteResolucion && (
+                  <AvisoLimiteVencido limite={new Date(successInfo.limiteResolucion)} solicitud={solicitud} />
+                )}
                 <div style={{ marginTop: '12px', display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                   <Button
                     variant="primary"
@@ -436,6 +479,9 @@ export default function ClasificarSolicitud() {
                     onClick={() => navigate('/supervisor/solicitudes')}
                   >
                     Volver a la bandeja
+                  </Button>
+                  <Button variant="secondary" onClick={editarDeNuevo}>
+                    Editar clasificación
                   </Button>
                 </div>
               </div>
@@ -555,6 +601,7 @@ export default function ClasificarSolicitud() {
                           : 'No se pudo estimar: falta la fecha de registro.'}
                     </span>
                   )}
+                  {limite?.fecha && <AvisoLimiteVencido limite={limite.fecha} solicitud={solicitud} />}
                 </div>
               </div>
 

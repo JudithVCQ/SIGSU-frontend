@@ -16,7 +16,9 @@ import {
   cambiarEstado,
   subirEvidencia,
 } from '../services/solicitudes.js';
-import { formatFechaVisual } from '../services/mappers.js';
+import { formatFechaVisual, formatTamano } from '../services/mappers.js';
+import { esEvidenciaRepetida } from '../services/evidencias.js';
+import { avisarCambioSolicitudes } from '../services/eventosSolicitudes.js';
 import PageHead from '../components/PageHead';
 import Button from '../components/Button';
 import Badge from '../components/Badge';
@@ -28,6 +30,7 @@ import EmptyState from '../components/EmptyState';
 import ErrorState from '../components/ErrorState';
 import EvidenciasGaleria from '../components/EvidenciasGaleria';
 import ConfirmModal from '../components/ConfirmModal';
+import ModalSubirEvidencias from '../components/ModalSubirEvidencias';
 import { useToast } from '../components/Toast';
 import './solicitudes.css';
 
@@ -49,6 +52,9 @@ export default function AtencionSolicitud() {
   const [solucionTexto, setSolucionTexto] = useState('');
   const [solucionError, setSolucionError] = useState('');
   const [archivoError,  setArchivoError]  = useState('');
+  // Archivos elegidos que esperan confirmación antes de subirse: [{ file, repetida }]
+  const [porSubir,      setPorSubir]      = useState([]);
+  const [subiendo,      setSubiendo]      = useState(false);
   // Confirmaciones de las acciones como toasts
   const toast = useToast();
   const [modalOpen,     setModalOpen]     = useState(false);
@@ -131,11 +137,13 @@ export default function AtencionSolicitud() {
         addComentarioSolicitud(solicitud.codigo, c);
         setSolicitud({ ...updated, comentarios: [...(updated.comentarios || []), c] });
         setSeguimientos(prev => [...prev, c]);
+        avisarCambioSolicitudes();
       } else {
         const updated = await cambiarEstado(solicitud.id, 'EN_ATENCION', {
           observacion: 'Atención iniciada por el técnico.',
         });
         setSolicitud(updated);
+        avisarCambioSolicitudes();
         const nuevo = await addSeguimiento(solicitud.id, 'Inició formalmente la atención técnica.');
         setSeguimientos(prev => [...prev, nuevo]);
       }
@@ -166,20 +174,43 @@ export default function AtencionSolicitud() {
     } finally { setSubmitting(false); }
   };
 
-  // Subir evidencias
-  const handleUploadEvidencias = async (e) => {
+  // Elegir evidencias: se validan y esperan confirmación (no se pueden eliminar después)
+  const handleSeleccionEvidencias = (e) => {
     setArchivoError('');
-    const files = Array.from(e.target.files || []);
-    for (const f of files) {
+    const validos = [];
+    for (const f of Array.from(e.target.files || [])) {
       if (!EVIDENCIA.tipos.includes(f.type)) {
         setArchivoError(`Formato no admitido en "${f.name}". Usa PNG, JPG o PDF.`); continue;
       }
       if (f.size > EVIDENCIA.maxMB * 1024 * 1024) {
         setArchivoError(`"${f.name}" supera el peso máximo de ${EVIDENCIA.maxMB} MB.`); continue;
       }
+      validos.push({ file: f, repetida: esEvidenciaRepetida(f, evidencias) });
+    }
+    e.target.value = '';
+    if (validos.length) setPorSubir(validos);
+  };
+
+  const quitarDeSeleccion = (indice) => {
+    setPorSubir((prev) => prev.filter((_, i) => i !== indice));
+  };
+
+  // Subir las evidencias confirmadas, una a una
+  const handleSubirEvidencias = async () => {
+    setSubiendo(true);
+    setArchivoError('');
+    for (const { file: f } of porSubir) {
       try {
         if (USE_MOCKS) {
-          const ev = { nombre: f.name, tamano: `${(f.size / 1024 / 1024).toFixed(1)} MB` };
+          const ev = {
+            nombre: f.name,
+            nombreArchivo: f.name,
+            tipoMime: f.type,
+            tamanoBytes: f.size,
+            tamano: formatTamano(f.size),
+            autorId: user?.id ?? null,
+            autorNombre: user?.nombre ?? '',
+          };
           addEvidenciasSolicitud(solicitud.codigo, [ev]);
           setEvidencias(prev => [...prev, ev]);
         } else {
@@ -191,7 +222,8 @@ export default function AtencionSolicitud() {
         setArchivoError(err.message ?? `Error al subir "${f.name}".`);
       }
     }
-    e.target.value = '';
+    setSubiendo(false);
+    setPorSubir([]);
   };
 
   // Pre-confirmar resolución
@@ -213,9 +245,11 @@ export default function AtencionSolicitud() {
       if (USE_MOCKS) {
         const updated = updateSolicitudEstado(solicitud.codigo, 'Resuelta', { solucion: solucionTexto.trim() });
         setSolicitud({ ...updated, solucion: solucionTexto.trim() });
+        avisarCambioSolicitudes();
       } else {
         const updated = await cambiarEstado(solicitud.id, 'RESUELTA', { solucion: solucionTexto.trim() });
         setSolicitud(updated);
+        avisarCambioSolicitudes();
         const nuevo = await addSeguimiento(solicitud.id, `Solución técnica registrada: ${solucionTexto.trim()}`);
         setSeguimientos(prev => [...prev, nuevo]);
       }
@@ -299,53 +333,6 @@ export default function AtencionSolicitud() {
             </div>
           </section>
 
-          {/* Formulario de solución (solo En atención) */}
-          {esEnAtencion && (
-            <section className="panel info-panel">
-              <h2>Registrar solución técnica</h2>
-              <p className="hint-text" style={{ marginBottom: '16px' }}>
-                Solo con solución registrada la solicitud puede pasar a &quot;Resuelta&quot;.
-              </p>
-              {solucionError && (
-                <div className="message error" role="alert" style={{ marginBottom: '16px' }}>
-                  <Icon name="alert" /><div><strong>Falta registrar la solución</strong><p>{solucionError}</p></div>
-                </div>
-              )}
-              <form onSubmit={handlePreMarcarResuelta}>
-                <div className={`field ${solucionError ? 'field-error' : ''}`}>
-                  <label className="field-label" htmlFor="solucion-textarea">
-                    Detalle de la solución aplicada *
-                  </label>
-                  <textarea
-                    id="solucion-textarea"
-                    placeholder="Describe los trabajos realizados, componentes reparados o reemplazados y las pruebas de funcionamiento efectuadas..."
-                    value={solucionTexto}
-                    onChange={(e) => { setSolucionTexto(e.target.value); setSolucionError(''); }}
-                    rows={4}
-                  />
-                </div>
-                <div style={{ marginTop: '16px', display: 'flex', justifyContent: 'flex-end' }}>
-                  <Button type="submit" variant="primary" icon="check" disabled={submitting}>
-                    Marcar como Resuelta
-                  </Button>
-                </div>
-              </form>
-            </section>
-          )}
-
-          {/* Solución ya registrada */}
-          {(esResuelta || esCerrada) && solicitud.solucion && (
-            <section className="panel info-panel">
-              <h2>Solución técnica aplicada</h2>
-              <div style={{ background: '#f7faf8', padding: '16px', borderRadius: '8px', border: '1px solid #dbe6e1' }}>
-                <small style={{ color: 'var(--verde)', fontWeight: 700, display: 'block', marginBottom: '6px' }}>
-                  REGISTRO DE RESOLUCIÓN
-                </small>
-                <p style={{ margin: 0, fontSize: '13px', lineHeight: 1.6 }}>{solicitud.solucion}</p>
-              </div>
-            </section>
-          )}
-
           {/* Avances y notas */}
           <section className="panel info-panel">
             <h2>Actividad</h2>
@@ -395,7 +382,7 @@ export default function AtencionSolicitud() {
             {evidencias.length === 0 ? (
               <EmptyState icon="image" title="Sin evidencias" text="No se han registrado evidencias para esta solicitud." compact />
             ) : (
-              <EvidenciasGaleria evidencias={evidencias} />
+              <EvidenciasGaleria evidencias={evidencias} solicitud={solicitud} />
             )}
             {esEnAtencion && (
               <div style={{ marginTop: '20px' }}>
@@ -417,11 +404,58 @@ export default function AtencionSolicitud() {
                   hidden
                   multiple
                   accept={EVIDENCIA.tipos.join(',')}
-                  onChange={handleUploadEvidencias}
+                  onChange={handleSeleccionEvidencias}
                 />
               </div>
             )}
           </section>
+          {/* Formulario de solución (solo En atención): al final, tras Actividad y Evidencias */}
+          {esEnAtencion && (
+            <section className="panel info-panel">
+              <h2>Registrar solución técnica</h2>
+              <p className="hint-text" style={{ marginBottom: '16px' }}>
+                Solo con solución registrada la solicitud puede pasar a &quot;Resuelta&quot;.
+              </p>
+              {solucionError && (
+                <div className="message error" role="alert" style={{ marginBottom: '16px' }}>
+                  <Icon name="alert" /><div><strong>Falta registrar la solución</strong><p>{solucionError}</p></div>
+                </div>
+              )}
+              <form onSubmit={handlePreMarcarResuelta}>
+                <div className={`field ${solucionError ? 'field-error' : ''}`}>
+                  <label className="field-label" htmlFor="solucion-textarea">
+                    Detalle de la solución aplicada *
+                  </label>
+                  <textarea
+                    id="solucion-textarea"
+                    placeholder="Describe los trabajos realizados, componentes reparados o reemplazados y las pruebas de funcionamiento efectuadas..."
+                    value={solucionTexto}
+                    onChange={(e) => { setSolucionTexto(e.target.value); setSolucionError(''); }}
+                    rows={4}
+                  />
+                </div>
+                <div style={{ marginTop: '16px', display: 'flex', justifyContent: 'flex-end' }}>
+                  <Button type="submit" variant="primary" icon="check" disabled={submitting}>
+                    Marcar como Resuelta
+                  </Button>
+                </div>
+              </form>
+            </section>
+          )}
+
+          {/* Solución ya registrada */}
+          {(esResuelta || esCerrada) && solicitud.solucion && (
+            <section className="panel info-panel">
+              <h2>Solución técnica aplicada</h2>
+              <div style={{ background: '#f7faf8', padding: '16px', borderRadius: '8px', border: '1px solid #dbe6e1' }}>
+                <small style={{ color: 'var(--verde)', fontWeight: 700, display: 'block', marginBottom: '6px' }}>
+                  REGISTRO DE RESOLUCIÓN
+                </small>
+                <p style={{ margin: 0, fontSize: '13px', lineHeight: 1.6 }}>{solicitud.solucion}</p>
+              </div>
+            </section>
+          )}
+
         </main>
 
         {/* Panel lateral */}
@@ -452,6 +486,16 @@ export default function AtencionSolicitud() {
           </section>
         </aside>
       </div>
+
+      {porSubir.length > 0 && (
+        <ModalSubirEvidencias
+          archivos={porSubir}
+          onQuitar={quitarDeSeleccion}
+          onCancel={() => setPorSubir([])}
+          onConfirm={handleSubirEvidencias}
+          subiendo={subiendo}
+        />
+      )}
 
       <ConfirmModal
         isOpen={modalOpen}

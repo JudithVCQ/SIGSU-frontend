@@ -49,8 +49,11 @@ const ROL_DE_RUTA = {
 
 const decodificar = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
 
-/** Devuelve la lista de migas para la ruta actual (la última es la página actual). */
-export function migasDePan(pathname = '/', search = '', rol) {
+/**
+ * Devuelve la lista de migas para la ruta actual (la última es la página actual).
+ * `etiquetaActual` (opcional, ver useMigaActual) reemplaza la etiqueta de la última miga.
+ */
+export function migasDePan(pathname = '/', search = '', rol, etiquetaActual = '') {
   const ruta = pathname.replace(/\/+$/, '') || '/';
   let migas;
 
@@ -81,6 +84,9 @@ export function migasDePan(pathname = '/', search = '', rol) {
     }
   }
 
-  // La última miga es la página actual: sin enlace
-  return migas.map((mg, i) => (i === migas.length - 1 ? { ...mg, to: undefined } : { ...mg }));
+  // La última miga es la página actual: sin enlace (y con la etiqueta que fije la página)
+  return migas.map((mg, i) => {
+    if (i !== migas.length - 1) return { ...mg };
+    return { ...mg, ...(etiquetaActual ? { label: etiquetaActual, codigo: undefined } : {}), to: undefined };
+  });
 }

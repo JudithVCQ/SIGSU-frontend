@@ -7,10 +7,12 @@
  * - Arriba: logo + "SIGSU" y un botón (solo ícono) para contraer/expandir.
  * - Secciones "General" (opciones del rol) y "Vistas rápidas" (listas filtradas por ?vista=).
  * - Contadores de vistas rápidas: al montar (la misma llamada que hace la lista; las vistas
- *   con filtro del servidor, como reaperturas pendientes, con su propia llamada) y al pedir
- *   o decidir una reapertura; si falla, no se muestran.
+ *   con filtro del servidor, como reaperturas pendientes, con su propia llamada) y cada vez
+ *   que una acción avisa que las solicitudes cambiaron (EVENTO_SOLICITUDES, igual para
+ *   todos los roles); si falla, no se muestran. Si se piden varios conteos seguidos, solo
+ *   cuenta la respuesta del último.
  * - Supervisor: las opciones `enVistas` (calificaciones bajas) van en "Vistas rápidas"
- *   con su propio contador de abiertas.
+ *   con su propio contador de abiertas, que se recarga con el mismo aviso.
  * - Abajo: el usuario (nombre corto, rol) con cerrar sesión.
  * - Contraído: solo íconos; el nombre aparece como tooltip al pasar el mouse o con el foco.
  */
@@ -19,8 +21,8 @@ import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ROLE_LABEL, ROLES } from '../config/constants';
 import { nombreCorto, iniciales } from '../config/usuario';
 import { VISTAS_RAPIDAS, rutaDeVista, contarVistas } from '../routes/vistasRapidas';
-import { listar as listarRevisiones, EVENTO_REVISIONES } from '../services/revisiones.js';
-import { EVENTO_REAPERTURAS } from '../services/reaperturas.js';
+import { listar as listarRevisiones } from '../services/revisiones.js';
+import { escucharCambiosSolicitudes } from '../services/eventosSolicitudes.js';
 import Icon from './Icon';
 import Logo from './Logo';
 
@@ -57,19 +59,22 @@ const Sidebar = forwardRef(function Sidebar(
   const rol = user?.rol;
   const configVistas = VISTAS_RAPIDAS[rol];
 
-  // Contadores: al montar (misma llamada que la lista del rol) y al pedir o decidir una reapertura
+  // Contadores: al montar (misma llamada que la lista del rol) y tras cada acción que cambia estados
   const [conteos, setConteos] = useState(null);
   useEffect(() => {
     if (!configVistas) return undefined;
-    let vigente = true;
-    const contar = () => contarVistas(user)
-      .then((c) => { if (vigente) setConteos(c); })
-      .catch(() => { if (vigente) setConteos(null); });
+    let ultima = 0;
+    const contar = () => {
+      const esta = ++ultima;
+      contarVistas(user)
+        .then((c) => { if (esta === ultima) setConteos(c); })
+        .catch(() => { if (esta === ultima) setConteos(null); });
+    };
     contar();
-    window.addEventListener(EVENTO_REAPERTURAS, contar);
+    const dejarDeEscuchar = escucharCambiosSolicitudes(contar);
     return () => {
-      vigente = false;
-      window.removeEventListener(EVENTO_REAPERTURAS, contar);
+      ultima = -1;
+      dejarDeEscuchar();
     };
     // Solo al montar o si cambia el usuario
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -79,20 +84,23 @@ const Sidebar = forwardRef(function Sidebar(
   const generales = items.filter((i) => !i.principal && !i.enVistas);
   const enVistas = items.filter((i) => i.enVistas);
 
-  // Revisiones abiertas: al montar y cada vez que se cierra una
+  // Revisiones abiertas: al montar y con el mismo aviso de cambio (ej. al cerrar una)
   const [abiertas, setAbiertas] = useState(null);
   const tieneRevisiones = enVistas.length > 0;
   useEffect(() => {
     if (!tieneRevisiones) return undefined;
-    let vigente = true;
-    const contar = () => listarRevisiones()
-      .then((lista) => { if (vigente) setAbiertas(lista.length); })
-      .catch(() => { if (vigente) setAbiertas(null); });
+    let ultima = 0;
+    const contar = () => {
+      const esta = ++ultima;
+      listarRevisiones()
+        .then((lista) => { if (esta === ultima) setAbiertas(lista.length); })
+        .catch(() => { if (esta === ultima) setAbiertas(null); });
+    };
     contar();
-    window.addEventListener(EVENTO_REVISIONES, contar);
+    const dejarDeEscuchar = escucharCambiosSolicitudes(contar);
     return () => {
-      vigente = false;
-      window.removeEventListener(EVENTO_REVISIONES, contar);
+      ultima = -1;
+      dejarDeEscuchar();
     };
   }, [tieneRevisiones]);
   const esActivoGeneral = (to) =>

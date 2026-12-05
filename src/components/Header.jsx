@@ -8,9 +8,11 @@ import { migasDePan } from '../routes/migas';
 import Icon from './Icon';
 import CampanaNotificaciones from './CampanaNotificaciones';
 
-export default function Header({ rol, usuario, onAbrirMenu, menuAbierto = false }) {
+export default function Header({ rol, usuario, onAbrirMenu, menuAbierto = false, migaActual = null }) {
   const { pathname, search } = useLocation();
-  const migas = migasDePan(pathname, search, rol);
+  // La etiqueta fijada por la página (useMigaActual) solo vale para su propia ruta
+  const etiquetaActual = migaActual?.ruta === pathname ? migaActual.etiqueta : '';
+  const migas = migasDePan(pathname, search, rol, etiquetaActual);
 
   return (
     <header className="topbar">

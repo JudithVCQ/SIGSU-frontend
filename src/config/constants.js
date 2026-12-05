@@ -16,7 +16,7 @@ export const ROLE_LABEL = {
 export const VINCULOS = {
   ESTUDIANTE:     'Estudiante',
   DOCENTE:        'Docente',
-  ADMINISTRATIVO: 'Administrativo',
+  ADMINISTRATIVO: 'Personal administrativo', // ERS 2.3 y RF-053
 };
 
 export const ROLE_HOME = {

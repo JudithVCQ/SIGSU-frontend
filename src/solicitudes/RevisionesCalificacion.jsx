@@ -87,7 +87,8 @@ function ModalCierre({ revision, onCancelar, onCerrada }) {
         <small className="muted-note">{causa.length}/{MAX_CAUSA}</small>
       </div>
       <div className={`field${errores.accion ? ' field-error' : ''}`}>
-        <label className="field-label" htmlFor="revision-accion">Acción correctiva *</label>
+        {/* RN-019: acción correctiva o justificación de no intervención */}
+        <label className="field-label" htmlFor="revision-accion">Acción correctiva o justificación *</label>
         <textarea
           id="revision-accion"
           value={accion}
@@ -179,7 +180,7 @@ export default function RevisionesCalificacion() {
 
   return (
     <div>
-      <PageHead title="Calificaciones bajas" text="Revisa los casos con nota 1 o 2 y registra la acción correctiva." />
+      <PageHead title="Calificaciones bajas" text="Revisa los casos con nota 1 o 2 y registra la acción correctiva o la justificación." />
       <section className="panel table-panel revisiones-panel">{contenido}</section>
       {enCierre && <ModalCierre revision={enCierre} onCancelar={() => setEnCierre(null)} onCerrada={quitar} />}
     </div>
