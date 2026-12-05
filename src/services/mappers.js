@@ -19,6 +19,14 @@ export const ESTADO_API_TO_UI = {
   CERRADA:       'Cerrada',
 };
 
+/**
+ * Etiqueta en español de un estado, reciba el código del backend ("EN_EVALUACION")
+ * o la etiqueta ("En evaluación"). Nunca muestra el código interno de un estado conocido.
+ */
+export function etiquetaEstado(valor) {
+  return ESTADO_API_TO_UI[valor] ?? valor ?? '';
+}
+
 /** Convierte la etiqueta UI de vuelta al valor del enum backend */
 export const ESTADO_UI_TO_API = Object.fromEntries(
   Object.entries(ESTADO_API_TO_UI).map(([k, v]) => [v, k])

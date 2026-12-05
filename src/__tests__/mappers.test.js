@@ -12,6 +12,7 @@ import {
   mapAsignacion,
   mapEvidencia,
   formatTamano,
+  etiquetaEstado,
 } from '../services/mappers.js';
 import { aFechaInput, fechaInputAIso } from '../config/vigencia.js';
 import { limiteResolucion } from '../utils/plazoSolicitud.js';
@@ -394,3 +395,12 @@ describe('mappers.js', () => {
   });
 });
 
+
+describe('etiquetaEstado', () => {
+  it('muestra la etiqueta en español, reciba el código o la etiqueta', () => {
+    expect(etiquetaEstado('EN_EVALUACION')).toBe('En evaluación');
+    expect(etiquetaEstado('CERRADA')).toBe('Cerrada');
+    expect(etiquetaEstado('En evaluación')).toBe('En evaluación');
+    expect(etiquetaEstado(undefined)).toBe('');
+  });
+});

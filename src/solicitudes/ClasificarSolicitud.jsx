@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { ROLES } from '../config/constants';
 import { formatearFechaHoraLima } from '../config/vigencia';
 import { estimarLimiteClasificacion } from '../utils/plazoSolicitud';
+import { etiquetaEstado } from '../services/mappers.js';
 import { useAuth } from '../hooks/useAuth';
 import { getSolicitudByCodigo as getMock, SOLICITUDES_MOCK } from '../mocks/solicitudes';
 import {
@@ -312,8 +313,8 @@ export default function ClasificarSolicitud() {
       <PageHead
         title={yaClasificada ? 'Editar clasificación' : 'Clasificar y priorizar solicitud'}
         text={yaClasificada
-          ? 'Modifica la categoría, prioridad, área responsable o plazo estimado para la atención.'
-          : 'Define categoría, prioridad, área responsable y plazo estimado para la atención.'}
+          ? 'Modifica la categoría, la prioridad o el área responsable. El plazo lo calcula el sistema.'
+          : 'Define la categoría, la prioridad y el área responsable. El plazo lo calcula el sistema.'}
       />
 
       {/* Resumen de la solicitud a clasificar */}
@@ -415,8 +416,7 @@ export default function ClasificarSolicitud() {
             <section className="panel" style={{ padding: '20px', marginBottom: '20px' }}>
               <div>
                 <p style={{ margin: 0 }}>
-                  Estado actual: <strong>{successInfo.estado}</strong>
-                  {successInfo.estadoApi && <> ({successInfo.estadoApi})</>}.
+                  Estado actual: <strong>{etiquetaEstado(successInfo.estadoApi || successInfo.estado)}</strong>.
                 </p>
                 {successInfo.limiteResolucion && (
                   <p style={{ margin: '4px 0 0 0' }}>

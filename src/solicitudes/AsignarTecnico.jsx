@@ -8,6 +8,7 @@ import {
   cambiarEstado,
 } from '../services/solicitudes.js';
 import { getTecnicos } from '../services/usuarios.js';
+import { etiquetaEstado } from '../services/mappers.js';
 import { getAreas } from '../services/catalogos.js';
 import { getDashboard } from '../services/dashboard.js';
 import { getErrorMessage } from '../services/apiClient.js';
@@ -506,7 +507,7 @@ export default function AsignarTecnico() {
         <section className="panel" style={{ padding: '20px', marginBottom: '20px' }}>
           <div>
             <p style={{ margin: 0 }}>
-              Estado actual: <strong>{successInfo.estado}</strong> · Responsable: <strong>{successInfo.tecnicoNombre}</strong>
+              Estado actual: <strong>{etiquetaEstado(successInfo.estado)}</strong> · Responsable: <strong>{successInfo.tecnicoNombre}</strong>
             </p>
             <div style={{ marginTop: '12px', display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
               <Button onClick={() => navigate(`/solicitudes/${solicitud?.codigo}`)}>

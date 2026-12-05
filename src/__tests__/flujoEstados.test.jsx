@@ -81,7 +81,7 @@ describe('ClasificarSolicitud: paso a EN_EVALUACION', () => {
     expect(await screen.findByText(/Clasificación actualizada con éxito/)).toBeInTheDocument();
     expect(clasificar).toHaveBeenCalledTimes(1);
     expect(cambiar).toHaveBeenCalledWith(7, 'EN_EVALUACION', { observacion: 'Solicitud clasificada' });
-    expect(screen.getByText(/Estado actual:/).parentElement).toHaveTextContent('Estado actual: En evaluación (EN_EVALUACION)');
+    expect(screen.getByText(/Estado actual:/)).toHaveTextContent(/^Estado actual: En evaluación.$/);
   });
 
   it('no llama a PUT /estado si el backend ya la dejó en EN_EVALUACION', async () => {
@@ -101,7 +101,7 @@ describe('ClasificarSolicitud: paso a EN_EVALUACION', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Solicitud clasificada, pero no se pudo actualizar el estado: Transición no permitida para el rol',
     );
-    expect(screen.getByText(/Estado actual:/).parentElement).toHaveTextContent('Estado actual: Registrada (REGISTRADA)');
+    expect(screen.getByText(/Estado actual:/)).toHaveTextContent(/^Estado actual: Registrada.$/);
   });
 
   it('envía solo categoriaId, prioridadId y areaId y muestra el limiteResolucion devuelto', async () => {
@@ -151,12 +151,13 @@ describe('ClasificarSolicitud: vista previa del límite (RN-012, RN-013)', () =>
 
   it('primera clasificación: Baja calcula desde creadoEn y extiende el límite de Media, sin aviso', async () => {
     const limite = await abrirYElegirBaja(conEstado('REGISTRADA', 'Registrada', {
-      categoriaId: null, prioridadId: null, prioridad: '', areaId: null, creadoEn, limiteResolucion: limiteMedia,
+      categoriaId: null, categoria: '', prioridadId: null, prioridad: '', areaId: null, area: '', creadoEn, limiteResolucion: limiteMedia,
     }));
     // registro + 72 h hábiles → jueves 3 dic 17:00
     expect(limite).toHaveTextContent(/3 dic\.? 2026/);
     expect(limite).toHaveTextContent(/5:00/);
     expect(screen.queryByText(/Una reclasificación solo puede adelantar el límite/)).not.toBeInTheDocument();
+    expect(screen.getByText('Define la categoría, la prioridad y el área responsable. El plazo lo calcula el sistema.')).toBeInTheDocument();
   });
 
   it('reclasificación: Baja no extiende el límite actual y muestra el aviso', async () => {
@@ -165,6 +166,9 @@ describe('ClasificarSolicitud: vista previa del límite (RN-012, RN-013)', () =>
     }));
     expect(limite).toHaveTextContent(/27 nov\.? 2026/);
     expect(screen.getByText('Una reclasificación solo puede adelantar el límite, nunca extenderlo.')).toBeInTheDocument();
+    // Editar clasificación: el plazo no se edita, lo calcula el sistema
+    expect(screen.getByText('Modifica la categoría, la prioridad o el área responsable. El plazo lo calcula el sistema.')).toBeInTheDocument();
+    expect(screen.queryByText(/plazo estimado para la atención/)).not.toBeInTheDocument();
   });
 });
 
@@ -204,6 +208,7 @@ describe('AsignarTecnico: estado tras asignar', () => {
     await preparar({ cambiarEstadoImpl: async () => conEstado('ASIGNADA', 'Asignada') });
     expect(await screen.findByText(/Técnico asignado con éxito/)).toBeInTheDocument();
     expect(screen.getByText(/Estado actual:/).parentElement).toHaveTextContent('Estado actual: Asignada');
+    expect(screen.getByText(/Estado actual:/).parentElement).not.toHaveTextContent('ASIGNADA');
   });
 });
 
