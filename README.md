@@ -2,7 +2,7 @@
 
 Sistema Integrado de Gestión de Solicitudes Universitarias. Frontend en React + Vite que consume la API REST del backend (Spring Boot).
 
-Sitio desplegado: <URL de Vercel>
+Sitio desplegado: [sigsu.vercel.app](https://sigsu.vercel.app)
 
 ## Requisitos
 
