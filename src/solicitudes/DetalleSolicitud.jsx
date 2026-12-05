@@ -28,6 +28,7 @@ import { mensajeBackend } from './mensajeBackend';
 import { nombreConVinculo } from '../utils/nombreConVinculo';
 import ModalDuplicado from '../components/ModalDuplicado';
 import { estadoApiDe } from '../routes/vistasRapidas';
+import { esReasignable } from '../utils/reasignacion';
 import './solicitudes.css';
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
@@ -271,6 +272,15 @@ export default function DetalleSolicitud() {
                   </Button>
                 )}
               </div>
+            );
+          }
+
+          // RF-016: con técnico en Asignada o En atención se puede cambiar de responsable
+          if (esReasignable(solicitud)) {
+            return (
+              <Button variant="secondary" onClick={() => navigate(`/supervisor/solicitudes/${code}/asignar`)}>
+                Reasignar técnico
+              </Button>
             );
           }
 

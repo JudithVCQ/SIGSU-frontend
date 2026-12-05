@@ -16,6 +16,7 @@ import EmptyState from '../components/EmptyState';
 import ErrorState from '../components/ErrorState';
 import VistaRapidaChip from '../components/VistaRapidaChip';
 import { buscarVista, paramsDeVista } from '../routes/vistasRapidas';
+import { esReasignable } from '../utils/reasignacion';
 import './solicitudes.css';
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
@@ -166,6 +167,12 @@ export default function BandejaSolicitudes() {
       }
       return {
         principal: { label: 'Clasificar', onClick: () => navigate(`/supervisor/solicitudes/${code}/clasificar`) },
+      };
+    }
+    // RF-016: cambiar de técnico sin cambiar el estado ni los plazos
+    if (esReasignable(r)) {
+      return {
+        principal: { label: 'Reasignar técnico', onClick: () => navigate(`/supervisor/solicitudes/${code}/asignar`) },
       };
     }
     return { principal: null };
