@@ -476,17 +476,37 @@ const MESES = ['ene','feb','mar','abr','may','jun','jul','ago','set','oct','nov'
  * (ej. "2026-11-13T23:36:09", LocalDateTime de Java, que son las 18:36 en Lima).
  * JavaScript interpreta ese formato como hora LOCAL y quedaría 5 h desfasado.
  * Esta función agrega la "Z" para que se interprete como UTC.
- *  - Sin zona               → se agrega "Z".
- *  - Con "Z" u offset (±hh:mm) → sin cambios.
- *  - Solo fecha (YYYY-MM-DD) → sin cambios (JS ya la interpreta como UTC).
- *  - null, undefined o ''    → null.
+ * Algunos campos ya llegan con zona (OffsetDateTime, ej. "2026-12-04T15:02:05.73-05:00"):
+ * esos se convierten al mismo instante en UTC.
+ *  - Sin zona                         → se agrega "Z".
+ *  - Con "Z" u offset (±hh:mm, ±hhmm, ±hh) → el mismo instante en UTC ("…Z", con milisegundos).
+ *  - Más de 3 decimales (nanosegundos) → se recortan a milisegundos.
+ *  - Espacio en lugar de "T"           → se acepta.
+ *  - Solo fecha (YYYY-MM-DD) u otro texto → sin cambios.
+ *  - null, undefined o ''              → null.
  * Devuelve un string ISO (no un Date) para que los objetos mapeados sigan siendo
  * serializables; los componentes lo convierten con new Date() o formatFechaVisual.
  */
+const RE_FECHA_HORA = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2})?)(?:\.(\d+))?(Z|[+-]\d{2}(?::?\d{2})?)?$/i;
+
+/** "Z", "-05:00", "-0500" o "-05" → "Z" o "±hh:mm". */
+function normalizarZona(zona) {
+  if (/^z$/i.test(zona)) return 'Z';
+  const digitos = zona.slice(1).replace(':', '');
+  return `${zona[0]}${digitos.slice(0, 2)}:${digitos.slice(2, 4) || '00'}`;
+}
+
 export function parseFechaBackend(valor) {
   if (valor == null || valor === '') return null;
   if (typeof valor !== 'string') return valor;
-  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(valor) ? `${valor}Z` : valor;
+  const texto = valor.trim();
+  const partes = RE_FECHA_HORA.exec(texto);
+  if (!partes) return texto;
+  const [, fecha, hora, fraccion, zona] = partes;
+  const decimales = fraccion ? `.${fraccion.slice(0, 3)}` : '';
+  if (!zona) return `${fecha}T${hora}${decimales}Z`;
+  const instante = Date.parse(`${fecha}T${hora}${decimales}${normalizarZona(zona)}`);
+  return Number.isNaN(instante) ? texto : new Date(instante).toISOString();
 }
 
 export function formatFechaVisual(isoString, incluirHora = false) {
