@@ -21,6 +21,13 @@ beforeEach(() => resetRevisionesMock());
 afterEach(() => vi.restoreAllMocks());
 
 describe('Calificaciones bajas', () => {
+  it('la página conserva el título "Calificaciones bajas" y explica que son las notas 1 o 2', async () => {
+    renderizar();
+    expect(screen.getByRole('heading', { level: 1, name: 'Calificaciones bajas' })).toBeInTheDocument();
+    expect(screen.getByText(/casos con nota 1 o 2/)).toBeInTheDocument();
+    await tabla();
+  });
+
   it('lista las abiertas con enlace al detalle y marca la vencida', async () => {
     renderizar();
     const region = await tabla();

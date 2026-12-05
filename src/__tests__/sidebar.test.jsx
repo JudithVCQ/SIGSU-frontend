@@ -206,15 +206,15 @@ describe('Sidebar', () => {
     expect(screen.getByRole('link', { name: 'Sin clasificar' })).toBeInTheDocument();
   });
 
-  it('supervisor: "Calificaciones bajas" va en Vistas rápidas con las revisiones abiertas', async () => {
+  it('supervisor: "Revisiones" va en Vistas rápidas con las revisiones abiertas', async () => {
     const { Sidebar, NAV_BY_ROLE } = await cargarSidebar();
     renderSidebar(Sidebar, NAV_BY_ROLE, 'SUPERVISOR', { ruta: '/supervisor/revisiones' });
     const vistas = screen.getByRole('group', { name: 'Vistas rápidas' });
-    const enlace = within(vistas).getByRole('link', { name: /Calificaciones bajas/ });
+    const enlace = within(vistas).getByRole('link', { name: /^Revisiones/ });
     expect(enlace).toHaveAttribute('href', '/supervisor/revisiones');
     expect(enlace).toHaveAttribute('aria-current', 'page');
-    await waitFor(() => expect(enlace).toHaveTextContent('Calificaciones bajas3 abiertas'));
-    expect(within(screen.getByRole('group', { name: 'General' })).queryByText('Calificaciones bajas')).toBeNull();
+    await waitFor(() => expect(enlace).toHaveTextContent('Revisiones3 abiertas'));
+    expect(within(screen.getByRole('group', { name: 'General' })).queryByText('Revisiones')).toBeNull();
   });
 
   it('solicitante: botón principal "Nueva solicitud" arriba, sin repetirlo en General', async () => {
