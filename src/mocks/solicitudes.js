@@ -4,6 +4,7 @@ import { solicitudVencida } from '../utils/plazoSolicitud';
 import { codigoPrioridad } from '../config/plazos';
 import { vinculoDeUsuarioMock } from './usuarios';
 import { calificacionSemilla } from './calificacionesSemilla';
+import { ESTADO_UI_TO_API } from '../services/mappers.js';
 
 function haceDias(diasAtras) {
   const d = new Date();
@@ -409,6 +410,8 @@ export function updateSolicitudEstado(codigo, nuevoEstado, datosExtra = {}) {
     return {
       ...s,
       estado: nuevoEstado,
+      // estadoApi acompaña a la etiqueta: las vistas rápidas cuentan por estadoApi
+      estadoApi: ESTADO_UI_TO_API[nuevoEstado] ?? s.estadoApi,
       ...datosExtra,
     };
   });

@@ -8,6 +8,7 @@ import {
   cambiarEstado,
 } from '../services/solicitudes.js';
 import { getErrorMessage } from '../services/apiClient.js';
+import { avisarCambioSolicitudes } from '../services/eventosSolicitudes.js';
 import { formatFechaVisual } from '../services/mappers.js';
 import PageHead from '../components/PageHead';
 import Button from '../components/Button';
@@ -104,6 +105,7 @@ export default function RevisarCerrar() {
       if (target) Object.assign(target, cierre);
       setSolicitud((prev) => ({ ...prev, ...cierre }));
       setCerradaExito(true);
+      avisarCambioSolicitudes();
       toast.success(`Solicitud ${solicitud.codigo} cerrada con éxito.`);
       setSubmitting(false);
       return;
@@ -118,6 +120,7 @@ export default function RevisarCerrar() {
 
       setSolicitud(updated);
       setCerradaExito(true);
+      avisarCambioSolicitudes();
       toast.success(`Solicitud ${updated?.codigo || solicitud.codigo} cerrada con éxito.`);
     } catch (err) {
       setErrSubmit(getErrorMessage(err, 'No se pudo cerrar la solicitud. Verifica permisos o estado.'));

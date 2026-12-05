@@ -13,6 +13,7 @@ import { getAreas } from '../services/catalogos.js';
 import { getDashboard } from '../services/dashboard.js';
 import { getErrorMessage } from '../services/apiClient.js';
 import { mensajeBackend } from './mensajeBackend';
+import { avisarCambioSolicitudes } from '../services/eventosSolicitudes.js';
 import PageHead from '../components/PageHead';
 import Button from '../components/Button';
 import Badge from '../components/Badge';
@@ -55,6 +56,7 @@ export default function AsignarTecnico() {
   // Guarda el resultado y avisa: éxito (se cierra solo) o, si el estado no cambió, error
   const mostrarResultado = (info) => {
     setSuccessInfo(info);
+    avisarCambioSolicitudes(); // los contadores del menú se recargan
     if (info.aviso) toast.error(info.aviso);
     else toast.success(info.message);
   };
@@ -245,7 +247,9 @@ export default function AsignarTecnico() {
       const target = SOLICITUDES_MOCK.find((s) => s.codigo === (solicitud.codigo || id));
       if (target) {
         target.responsable = tecnicoObj?.nombre || 'Técnico asignado';
+        target.responsableId = tecnicoObj?.id ?? null;
         target.estado = 'Asignada';
+        target.estadoApi = 'ASIGNADA';
       }
       setSolicitud((prev) => ({
         ...prev,

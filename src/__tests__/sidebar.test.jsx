@@ -151,8 +151,8 @@ describe('Sidebar', () => {
 
     // Al decidir una reapertura, el contador se vuelve a pedir
     pendientes.pop();
-    const { EVENTO_REAPERTURAS } = await import('../services/reaperturas.js');
-    window.dispatchEvent(new Event(EVENTO_REAPERTURAS));
+    const { avisarCambioSolicitudes } = await import('../services/eventosSolicitudes.js');
+    avisarCambioSolicitudes();
     await waitFor(() => expect(enlace).toHaveTextContent('Reaperturas1 solicitudes'));
   });
 

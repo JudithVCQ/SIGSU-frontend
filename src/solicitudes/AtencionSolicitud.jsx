@@ -17,6 +17,7 @@ import {
   subirEvidencia,
 } from '../services/solicitudes.js';
 import { formatFechaVisual } from '../services/mappers.js';
+import { avisarCambioSolicitudes } from '../services/eventosSolicitudes.js';
 import PageHead from '../components/PageHead';
 import Button from '../components/Button';
 import Badge from '../components/Badge';
@@ -131,11 +132,13 @@ export default function AtencionSolicitud() {
         addComentarioSolicitud(solicitud.codigo, c);
         setSolicitud({ ...updated, comentarios: [...(updated.comentarios || []), c] });
         setSeguimientos(prev => [...prev, c]);
+        avisarCambioSolicitudes();
       } else {
         const updated = await cambiarEstado(solicitud.id, 'EN_ATENCION', {
           observacion: 'Atención iniciada por el técnico.',
         });
         setSolicitud(updated);
+        avisarCambioSolicitudes();
         const nuevo = await addSeguimiento(solicitud.id, 'Inició formalmente la atención técnica.');
         setSeguimientos(prev => [...prev, nuevo]);
       }
@@ -213,9 +216,11 @@ export default function AtencionSolicitud() {
       if (USE_MOCKS) {
         const updated = updateSolicitudEstado(solicitud.codigo, 'Resuelta', { solucion: solucionTexto.trim() });
         setSolicitud({ ...updated, solucion: solucionTexto.trim() });
+        avisarCambioSolicitudes();
       } else {
         const updated = await cambiarEstado(solicitud.id, 'RESUELTA', { solucion: solucionTexto.trim() });
         setSolicitud(updated);
+        avisarCambioSolicitudes();
         const nuevo = await addSeguimiento(solicitud.id, `Solución técnica registrada: ${solucionTexto.trim()}`);
         setSeguimientos(prev => [...prev, nuevo]);
       }

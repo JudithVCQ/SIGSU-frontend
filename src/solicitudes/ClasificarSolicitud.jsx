@@ -13,6 +13,7 @@ import {
   cambiarEstado,
 } from '../services/solicitudes.js';
 import { mensajeBackend } from './mensajeBackend';
+import { avisarCambioSolicitudes } from '../services/eventosSolicitudes.js';
 import { getCategorias, getPrioridades, getAreas } from '../services/catalogos.js';
 import PageHead from '../components/PageHead';
 import Button from '../components/Button';
@@ -69,6 +70,7 @@ export default function ClasificarSolicitud() {
   // Guarda el resultado y avisa: éxito (se cierra solo) o, si el estado no cambió, error
   const mostrarResultado = (info) => {
     setSuccessInfo(info);
+    avisarCambioSolicitudes(); // los contadores del menú se recargan
     if (info.aviso) toast.error(info.aviso);
     else toast.success(info.message);
   };

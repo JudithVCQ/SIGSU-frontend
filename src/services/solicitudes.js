@@ -8,6 +8,7 @@ import {
   mapAsignacion,
 } from './mappers.js';
 import { getPrioridadesCache } from './catalogos.js';
+import { avisarCambioSolicitudes } from './eventosSolicitudes.js';
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
 
@@ -122,9 +123,12 @@ export async function confirmarDuplicado(id, { solicitudPrincipalId, motivo = ''
   const body = { solicitudPrincipalId, motivo: texto };
   if (USE_MOCKS) {
     const { confirmarDuplicadoMock } = await import('../mocks/solicitudes.js');
-    return confirmarDuplicadoMock(id, body);
+    const cerrada = confirmarDuplicadoMock(id, body);
+    avisarCambioSolicitudes();
+    return cerrada;
   }
   const data = await apiPut(`/api/solicitudes/${id}/duplicado`, body);
+  avisarCambioSolicitudes();
   return mapSolicitud(data, await catalogosSolicitud());
 }
 

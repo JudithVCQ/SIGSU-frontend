@@ -1,14 +1,12 @@
 /** src/services/revisiones.js — Revisiones por calificación baja (RN-018, RN-019). */
 import { apiGet, apiPut } from './apiClient.js';
 import { mapRevision } from './mappers.js';
+import { avisarCambioSolicitudes } from './eventosSolicitudes.js';
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
 const cargarMock = () => import('../mocks/revisiones.js');
 
 export const MAX_CAUSA = 250;
-
-/** Se emite al cerrar una revisión para que el contador del menú se actualice. */
-export const EVENTO_REVISIONES = 'sigsu:revisiones';
 
 /** GET /api/revisiones: revisiones abiertas. */
 export async function listar() {
@@ -35,6 +33,6 @@ export async function cerrar(id, { causa = '', accion = '' } = {}) {
   const respuesta = USE_MOCKS
     ? (await cargarMock()).cerrarRevisionMock(id, body)
     : await apiPut(`/api/revisiones/${id}`, body);
-  if (typeof window !== 'undefined') window.dispatchEvent(new Event(EVENTO_REVISIONES));
+  avisarCambioSolicitudes();
   return mapRevision(respuesta);
 }

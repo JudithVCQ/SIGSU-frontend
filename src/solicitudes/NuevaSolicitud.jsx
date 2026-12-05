@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { EVIDENCIA } from '../config/constants';
 import { addSolicitudMock, generateNextCodigo, getSolicitudesMock } from '../mocks/solicitudes';
 import { crearSolicitud, subirEvidencia, getSolicitudes } from '../services/solicitudes.js';
+import { avisarCambioSolicitudes } from '../services/eventosSolicitudes.js';
 import { useAuth } from '../hooks/useAuth';
 import { buscarDuplicadoActivo } from '../utils/duplicados';
 import PageHead from '../components/PageHead';
@@ -146,6 +147,7 @@ export default function NuevaSolicitud() {
         evidencias: files.map(f => ({ nombre: f.name, tamano: `${(f.size / 1024 / 1024).toFixed(1)} MB` })),
       });
       setCreatedCode(nextCode);
+      avisarCambioSolicitudes();
       toast.success(`Solicitud registrada correctamente. Código: ${nextCode}`);
       return;
     }
@@ -159,6 +161,7 @@ export default function NuevaSolicitud() {
 
       setSolicitudId(solicitud.id);
       setCreatedCode(solicitud.codigo);
+      avisarCambioSolicitudes();
       toast.success(`Solicitud registrada correctamente. Código: ${solicitud.codigo}`);
 
       // Subir evidencias una a una; registrar las fallidas
