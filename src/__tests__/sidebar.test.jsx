@@ -6,6 +6,11 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { VISTAS_RAPIDAS, buscarVista, rutaDeVista, contarPorVista, estadoApiDe } from '../routes/vistasRapidas';
 import { nombreCorto } from '../config/usuario';
 import { CLAVE_SIDEBAR } from '../hooks/useSidebarContraido';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+// Vitest no procesa CSS (los import ?raw llegan vacíos): se lee el archivo
+const css = readFileSync(resolve(process.cwd(), 'src/styles/global.css'), 'utf8');
 
 const usuarios = {
   SUPERVISOR:    { id: 2, nombre: 'Ana María López García', nombres: 'Ana María', apellidos: 'López García', rol: 'SUPERVISOR' },
@@ -28,33 +33,40 @@ const lista = [
 
 describe('vistasRapidas', () => {
   it('cuenta por vista con los mismos filtros que usan las listas', () => {
-    expect(contarPorVista('SUPERVISOR', lista)).toEqual({ 'sin-clasificar': 2, 'por-asignar': 1, 'por-cerrar': 1, reaperturas: 0 });
+    expect(contarPorVista('SUPERVISOR', lista)).toEqual({ 'sin-clasificar': 2, 'por-asignar': 2, 'por-cerrar': 1, reaperturas: 0 });
     expect(contarPorVista('TECNICO', lista)).toEqual({ 'por-iniciar': 1, 'en-atencion': 1, resueltas: 1 });
     expect(contarPorVista('SOLICITANTE', lista)).toEqual({ abiertas: 7, cerradas: 1 });
     expect(contarPorVista('ADMINISTRADOR', lista)).toEqual({});
   });
 
-  it('las vistas del supervisor se definen por datos, no por estado', () => {
+  it('las vistas del supervisor se definen por estado, no por campos vacíos', () => {
     const datos = [
-      // sin categoría o sin prioridad, sea cual sea el estado
-      { id: 1, estadoApi: 'EN_EVALUACION', categoria: '', prioridad: 'Alta' },
-      { id: 2, estadoApi: 'REGISTRADA', categoria: 'Soporte', prioridad: '' },
-      { id: 3, estadoApi: 'REGISTRADA', categoriaId: null, prioridadId: null },
-      // clasificada, sin responsable: aunque siga REGISTRADA
-      { id: 4, estadoApi: 'REGISTRADA', categoriaId: 1, prioridadId: 2, responsableId: null, responsable: 'Sin asignar' },
-      { id: 5, estadoApi: 'EN_EVALUACION', categoria: 'Soporte', prioridad: 'Baja', responsable: 'Sin asignar' },
-      // clasificada y con responsable: en ninguna de las dos
-      { id: 6, estadoApi: 'ASIGNADA', categoriaId: 1, prioridadId: 2, responsableId: 7 },
+      { id: 1, estadoApi: 'REGISTRADA', categoriaId: null, prioridadId: null, categoria: '', prioridad: '' },
+      // REGISTRADA aunque ya traiga categoría y prioridad: sigue sin clasificar
+      { id: 2, estadoApi: 'REGISTRADA', categoriaId: 1, prioridadId: 2 },
+      { id: 3, estado: 'Registrada' }, // mocks: solo etiqueta
+      // EN_EVALUACION aunque le falte un dato: por asignar
+      { id: 4, estadoApi: 'EN_EVALUACION', categoria: '', prioridad: 'Alta', responsable: 'Sin asignar' },
+      { id: 5, estadoApi: 'EN_EVALUACION', categoriaId: 1, prioridadId: 2, responsableId: null },
+      // Duplicada confirmada: CERRADA sin categoría ni prioridad, en ninguna vista
+      { id: 6, estadoApi: 'CERRADA', tipoCierre: 'DUPLICADA', categoriaId: null, prioridadId: null, categoria: '', prioridad: '', responsableId: null },
+      // Sin responsable pero fuera de EN_EVALUACION: no está por asignar
+      { id: 7, estadoApi: 'ASIGNADA', categoriaId: 1, prioridadId: 2, responsableId: null },
+      { id: 8, estadoApi: 'RESUELTA', categoria: '', reaperturaPendiente: false },
+      { id: 9, estadoApi: 'RESUELTA', reaperturaPendiente: true },
     ];
     const ids = (vista) => datos.filter(buscarVista('SUPERVISOR', vista).filtro).map((d) => d.id);
     expect(ids('sin-clasificar')).toEqual([1, 2, 3]);
     expect(ids('por-asignar')).toEqual([4, 5]);
-    expect(contarPorVista('SUPERVISOR', datos)).toEqual({ 'sin-clasificar': 3, 'por-asignar': 2, 'por-cerrar': 0, reaperturas: 0 });
+    expect(ids('por-cerrar')).toEqual([8]);
+    expect(ids('reaperturas')).toEqual([9]);
+    expect(contarPorVista('SUPERVISOR', datos)).toEqual({ 'sin-clasificar': 3, 'por-asignar': 2, 'por-cerrar': 1, reaperturas: 1 });
   });
 
-  it('"Reaperturas pendientes" filtra por reaperturaPendiente y pide el filtro al backend', () => {
+  it('"Reaperturas" filtra por reaperturaPendiente en RESUELTA y pide el filtro al backend', () => {
     const vista = buscarVista('SUPERVISOR', 'reaperturas');
-    expect(vista.label).toBe('Reaperturas pendientes');
+    expect(vista.label).toBe('Reaperturas');
+    expect(vista.filtro({ estadoApi: 'EN_ATENCION', reaperturaPendiente: true })).toBe(false);
     expect(vista.params).toEqual({ reaperturaPendiente: true });
     expect(vista.filtro({ estadoApi: 'RESUELTA', reaperturaPendiente: true })).toBe(true);
     expect(vista.filtro({ estadoApi: 'RESUELTA', reaperturaPendiente: false })).toBe(false);
@@ -132,16 +144,16 @@ describe('Sidebar', () => {
     });
     renderSidebar(Sidebar, NAV_BY_ROLE, 'SUPERVISOR');
     const vistas = screen.getByRole('group', { name: 'Vistas rápidas' });
-    const enlace = within(vistas).getByRole('link', { name: /Reaperturas pendientes/ });
+    const enlace = within(vistas).getByRole('link', { name: /^Reaperturas/ });
     expect(enlace).toHaveAttribute('href', '/supervisor/solicitudes?vista=reaperturas');
-    await waitFor(() => expect(enlace).toHaveTextContent('Reaperturas pendientes2 solicitudes'));
+    await waitFor(() => expect(enlace).toHaveTextContent('Reaperturas2 solicitudes'));
     expect(spy).toHaveBeenCalledWith({ reaperturaPendiente: true });
 
     // Al decidir una reapertura, el contador se vuelve a pedir
     pendientes.pop();
     const { EVENTO_REAPERTURAS } = await import('../services/reaperturas.js');
     window.dispatchEvent(new Event(EVENTO_REAPERTURAS));
-    await waitFor(() => expect(enlace).toHaveTextContent('Reaperturas pendientes1 solicitudes'));
+    await waitFor(() => expect(enlace).toHaveTextContent('Reaperturas1 solicitudes'));
   });
 
   it('supervisor: secciones General y Vistas rápidas con contadores de una sola llamada', async () => {
@@ -153,12 +165,25 @@ describe('Sidebar', () => {
     const sinClasificar = within(vistas).getByRole('link', { name: /Sin clasificar/ });
     expect(sinClasificar).toHaveAttribute('href', '/supervisor/solicitudes?vista=sin-clasificar');
     await waitFor(() => expect(sinClasificar).toHaveTextContent('Sin clasificar2 solicitudes'));
-    expect(within(vistas).getByRole('link', { name: /Por asignar/ })).toHaveTextContent('1');
+    expect(within(vistas).getByRole('link', { name: /Por asignar/ })).toHaveTextContent('Por asignar2 solicitudes');
     expect(within(vistas).getByRole('link', { name: /Por cerrar/ })).toHaveAttribute('href', '/supervisor/solicitudes?vista=por-cerrar');
     // La misma llamada que hace la bandeja, más la de la vista con filtro del servidor
     expect(spy).toHaveBeenCalledTimes(2);
     expect(spy).toHaveBeenCalledWith();
     expect(spy).toHaveBeenCalledWith({ reaperturaPendiente: true });
+  });
+
+  it('supervisor: el contador de "Sin clasificar" cuenta REGISTRADA y no las duplicadas cerradas', async () => {
+    const duplicada = { estadoApi: 'CERRADA', tipoCierre: 'DUPLICADA', categoriaId: null, prioridadId: null, categoria: '', prioridad: '' };
+    const conDuplicadas = [{ estadoApi: 'REGISTRADA', categoriaId: null, prioridadId: null }, duplicada, { ...duplicada }];
+    const { Sidebar, NAV_BY_ROLE } = await cargarSidebar({
+      getSolicitudes: async (params) => (params?.reaperturaPendiente ? [] : conDuplicadas),
+    });
+    renderSidebar(Sidebar, NAV_BY_ROLE, 'SUPERVISOR');
+    const vistas = screen.getByRole('group', { name: 'Vistas rápidas' });
+    const sinClasificar = within(vistas).getByRole('link', { name: /Sin clasificar/ });
+    await waitFor(() => expect(sinClasificar).toHaveTextContent('Sin clasificar1 solicitudes'));
+    expect(within(vistas).getByRole('link', { name: /Por asignar/ })).toHaveTextContent('Por asignar0 solicitudes');
   });
 
   it('técnico: usa la misma llamada que Mis asignaciones (responsableId)', async () => {
@@ -285,5 +310,43 @@ describe('AppLayout: sidebar contraíble', () => {
     expect(container.querySelector('.app-shell')).not.toHaveClass('sidebar-contraido');
     fireEvent.click(screen.getByRole('button', { name: 'Contraer menú lateral' }));
     expect(container.querySelector('.app-shell')).toHaveClass('sidebar-contraido');
+  });
+});
+
+/* ───────── CSS de los ítems: nada se sale del ancho del sidebar ───────── */
+
+// jsdom no calcula el layout: se verifican las reglas que lo garantizan
+describe('Sidebar: ítems sin desbordar (global.css)', () => {
+  // Declaraciones de todas las reglas (fuera de @media) cuyo selector es exactamente `selector`
+  const regla = (selector) => css
+    .split('}')
+    .map((bloque) => bloque.split('{'))
+    .filter((partes) => partes.length === 2)
+    .filter(([sel]) => sel.replace(/\/\*[\s\S]*?\*\//g, '').split(',').map((s) => s.trim()).includes(selector))
+    .map(([, decl]) => decl)
+    .join('\n');
+
+  it('la lista es una sola columna que no crece con el texto', () => {
+    expect(regla('.nav-list')).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+    expect(regla('.sidebar-nav')).toMatch(/min-width:\s*0/);
+  });
+
+  it('el ítem no supera el ancho del sidebar y el texto se corta con elipsis', () => {
+    const item = regla('.nav-item');
+    expect(item).toMatch(/min-width:\s*0/);
+    expect(item).toMatch(/max-width:\s*100%/);
+    const label = regla('.nav-label');
+    [/min-width:\s*0/, /overflow:\s*hidden/, /text-overflow:\s*ellipsis/, /white-space:\s*nowrap/]
+      .forEach((decl) => expect(label).toMatch(decl));
+  });
+
+  it('el contador y el ícono no se encogen', () => {
+    expect(regla('.nav-count')).toMatch(/flex-shrink:\s*0/);
+    expect(regla('.nav-item > svg')).toMatch(/flex-shrink:\s*0/);
+  });
+
+  it('el ítem no recorta su contenido, para que el tooltip del sidebar contraído se vea', () => {
+    expect(regla('.nav-item')).not.toMatch(/overflow:\s*hidden/);
+    expect(regla('.sidebar')).not.toMatch(/overflow(-x)?:\s*hidden/);
   });
 });

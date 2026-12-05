@@ -19,21 +19,17 @@ export function estadoApiDe(s) {
   return s?.estadoApi || ESTADO_UI_TO_API[s?.estado] || s?.estado || '';
 }
 
-const sinResponsable = (s) =>
-  s?.responsableId == null && (!s?.responsable || s.responsable === 'Sin asignar');
-
-const conTexto = (v) => typeof v === 'string' && v.trim() !== '';
-const tieneCategoria = (s) => s?.categoriaId != null || conTexto(s?.categoria);
-const tienePrioridad = (s) => s?.prioridadId != null || conTexto(s?.prioridad);
-
-// Las vistas del supervisor se definen por DATOS, no por estado:
-// - Sin clasificar: le falta categoría o prioridad.
-// - Por asignar: ya tiene categoría y prioridad, pero aún no tiene responsable.
-const sinClasificar = (s) => !tieneCategoria(s) || !tienePrioridad(s);
-const porAsignar = (s) => tieneCategoria(s) && tienePrioridad(s) && sinResponsable(s);
-// Una reapertura pendiente impide cerrar (RN-016): esas van en su propia vista
-const conReapertura = (s) => s?.reaperturaPendiente === true;
-const porCerrar = (s) => estadoApiDe(s) === 'RESUELTA' && !conReapertura(s);
+// Las vistas del supervisor se definen por ESTADO, no por campos vacíos (una duplicada
+// confirmada queda CERRADA aunque no tenga categoría, y no debe salir en "Sin clasificar"):
+// - Sin clasificar: REGISTRADA.
+// - Por asignar: EN_EVALUACION (clasificada, aún sin técnico).
+// - Por cerrar: RESUELTA sin reapertura pendiente, que impide cerrar (RN-016).
+// - Reaperturas: RESUELTA con una reapertura pendiente.
+const enEstado = (estado) => (s) => estadoApiDe(s) === estado;
+const sinClasificar = enEstado('REGISTRADA');
+const porAsignar = enEstado('EN_EVALUACION');
+const conReapertura = (s) => estadoApiDe(s) === 'RESUELTA' && s?.reaperturaPendiente === true;
+const porCerrar = (s) => estadoApiDe(s) === 'RESUELTA' && s?.reaperturaPendiente !== true;
 
 export const VISTAS_RAPIDAS = {
   [ROLES.SUPERVISOR]: {
@@ -44,7 +40,7 @@ export const VISTAS_RAPIDAS = {
       { id: 'por-cerrar', label: 'Por cerrar', icon: 'check', filtro: porCerrar },
       {
         id: 'reaperturas',
-        label: 'Reaperturas pendientes',
+        label: 'Reaperturas',
         icon: 'reabrir',
         filtro: conReapertura,
         params: { reaperturaPendiente: true },

@@ -223,8 +223,14 @@ h3 {
   text-transform: uppercase;
 }
 
+/* Una columna que nunca supera el ancho del sidebar (con `auto` crecería hasta el texto) */
+.sidebar-nav {
+  min-width: 0;
+}
+
 .nav-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
 }
 
@@ -257,10 +263,17 @@ h3 {
   font-weight: 600;
 }
 
-/* Indicador del ítem activo: posicionado para no desplazar el ícono (también contraído) */
+/* Indicador del ítem activo: posicionado para no desplazar el ícono (también contraído).
+   Sin overflow en el ítem: el tooltip del sidebar contraído se dibuja fuera de él. */
 .nav-item {
   position: relative;
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.nav-item > svg {
+  flex-shrink: 0;
 }
 
 .nav-item.active::before {
@@ -284,6 +297,7 @@ h3 {
 }
 
 .nav-count {
+  flex-shrink: 0;
   margin-left: auto;
   min-width: 24px;
   padding: 1px 8px;

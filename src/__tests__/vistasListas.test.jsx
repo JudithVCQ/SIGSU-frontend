@@ -7,6 +7,7 @@ import * as authHook from '../hooks/useAuth';
 import BandejaSolicitudes from '../solicitudes/BandejaSolicitudes';
 import MisAsignaciones from '../solicitudes/MisAsignaciones';
 import MisSolicitudes from '../solicitudes/MisSolicitudes';
+import { getSolicitudesMock } from '../mocks/solicitudes';
 
 // Datos: src/mocks/solicitudes.js (modo mocks por defecto en las pruebas)
 function renderLista(Componente, path, ruta, user) {
@@ -47,10 +48,34 @@ describe('Listas filtradas por ?vista=', () => {
     expect(aparece('SIG-00115')).toBe(false); // reapertura pendiente: no se puede cerrar
   });
 
-  it('Bandeja: "Reaperturas pendientes" muestra solo esas y ofrece revisarlas', async () => {
+  it('Bandeja: "Sin clasificar" no muestra una duplicada cerrada aunque no tenga categoría', async () => {
+    const s = getSolicitudesMock().find((x) => x.codigo === 'SIG-00133'); // Registrada, sin categoría
+    const original = { estado: s.estado, estadoApi: s.estadoApi, tipoCierre: s.tipoCierre };
+    Object.assign(s, { estado: 'Cerrada', estadoApi: 'CERRADA', tipoCierre: 'DUPLICADA' });
+    try {
+      renderLista(BandejaSolicitudes, '/supervisor/solicitudes', '/supervisor/solicitudes?vista=sin-clasificar',
+        { id: 2, nombre: 'Ana', rol: 'SUPERVISOR' });
+      await screen.findByRole('button', { name: 'Quitar la vista rápida Sin clasificar' });
+      expect(aparece('SIG-00133')).toBe(false);
+    } finally {
+      Object.assign(s, original);
+    }
+  });
+
+  it('Bandeja: "Por asignar" muestra solo EN_EVALUACION', async () => {
+    renderLista(BandejaSolicitudes, '/supervisor/solicitudes', '/supervisor/solicitudes?vista=por-asignar',
+      { id: 2, nombre: 'Ana', rol: 'SUPERVISOR' });
+    await screen.findByRole('button', { name: 'Quitar la vista rápida Por asignar' });
+    const enEvaluacion = getSolicitudesMock().filter((x) => x.estado === 'En evaluación').map((x) => x.codigo);
+    const otras = getSolicitudesMock().filter((x) => x.estado !== 'En evaluación').map((x) => x.codigo);
+    enEvaluacion.forEach((codigo) => expect(aparece(codigo)).toBe(true));
+    otras.forEach((codigo) => expect(aparece(codigo)).toBe(false));
+  });
+
+  it('Bandeja: "Reaperturas" muestra solo esas y ofrece revisarlas', async () => {
     renderLista(BandejaSolicitudes, '/supervisor/solicitudes', '/supervisor/solicitudes?vista=reaperturas',
       { id: 2, nombre: 'Ana', rol: 'SUPERVISOR' });
-    await screen.findByText('Reaperturas pendientes');
+    await screen.findByRole('button', { name: 'Quitar la vista rápida Reaperturas' });
     expect(aparece('SIG-00115')).toBe(true);
     expect(aparece('SIG-00118')).toBe(false);
     expect(screen.getAllByRole('button', { name: 'Revisar reapertura' }).length).toBeGreaterThan(0);
