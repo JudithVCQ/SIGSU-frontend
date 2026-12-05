@@ -172,6 +172,73 @@ describe('ClasificarSolicitud: vista previa del límite (RN-012, RN-013)', () =>
   });
 });
 
+describe('ClasificarSolicitud: después de guardar', () => {
+  const prioridades = [
+    { id: 1, codigo: 'ALTA', nombre: 'Alta', nivel: 1, activo: true },
+    { id: 2, codigo: 'MEDIA', nombre: 'Media', nivel: 2, activo: true },
+  ];
+
+  async function abrir(solicitud, trasClasificar) {
+    const s = await modoApi();
+    vi.spyOn(s.catalogos, 'getCategorias').mockResolvedValue([{ id: 1, nombre: 'Mantenimiento', activo: true }]);
+    vi.spyOn(s.catalogos, 'getPrioridades').mockResolvedValue(prioridades);
+    vi.spyOn(s.catalogos, 'getAreas').mockResolvedValue([{ id: 1, nombre: 'TI', activo: true }]);
+    vi.spyOn(s.solicitudes, 'getSolicitudAny').mockResolvedValue(solicitud);
+    const clasificar = trasClasificar
+      ? vi.spyOn(s.solicitudes, 'clasificarSolicitud').mockResolvedValue(trasClasificar)
+      : null;
+    const { default: ClasificarSolicitud } = await import('../solicitudes/ClasificarSolicitud.jsx');
+    await renderEn('/supervisor/solicitudes/7/clasificar', '/supervisor/solicitudes/:id/clasificar', ClasificarSolicitud);
+    return { clasificar };
+  }
+
+  it('al entrar a una ya clasificada: título "Editar clasificación" y formulario con sus valores', async () => {
+    await abrir(conEstado('EN_EVALUACION', 'En evaluación', { prioridadId: 2, prioridad: 'Media' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Editar clasificación' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: /^Prioridad/ })).toHaveValue('2');
+    expect(screen.getByRole('button', { name: /Guardar cambios/ })).toBeInTheDocument();
+  });
+
+  it('tras guardar: título "Clasificación guardada", panel con tres acciones y sin formulario', async () => {
+    await abrir(
+      conEstado('EN_EVALUACION', 'En evaluación', { prioridadId: 2, prioridad: 'Media' }),
+      conEstado('EN_EVALUACION', 'En evaluación', { prioridadId: 1, prioridad: 'Alta' }),
+    );
+    fireEvent.change(await screen.findByRole('combobox', { name: /^Prioridad/ }), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: /Guardar cambios/ }));
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Clasificación guardada' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 1, name: 'Editar clasificación' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Continuar a asignar técnico' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Volver a la bandeja' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Editar clasificación' })).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: /^Prioridad/ })).not.toBeInTheDocument();
+  });
+
+  it('"Editar clasificación" vuelve a mostrar el formulario con los valores guardados', async () => {
+    const { clasificar } = await abrir(
+      conEstado('REGISTRADA', 'Registrada', {
+        categoriaId: null, categoria: '', prioridadId: null, prioridad: '', areaId: null, area: '',
+      }),
+      conEstado('EN_EVALUACION', 'En evaluación', { prioridadId: 1, prioridad: 'Alta' }),
+    );
+    expect(await screen.findByRole('heading', { level: 1, name: 'Clasificar y priorizar solicitud' })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('combobox', { name: /^Categoría/ }), { target: { value: '1' } });
+    fireEvent.change(screen.getByRole('combobox', { name: /^Prioridad/ }), { target: { value: '1' } });
+    fireEvent.change(screen.getByRole('combobox', { name: /^Área/ }), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: /Guardar clasificación/ }));
+    expect(clasificar).toHaveBeenCalledWith(7, { categoriaId: 1, prioridadId: 1, areaId: 1 });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar clasificación' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Editar clasificación' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: /^Categoría/ })).toHaveValue('1');
+    expect(screen.getByRole('combobox', { name: /^Prioridad/ })).toHaveValue('1');
+    expect(screen.getByRole('combobox', { name: /^Área/ })).toHaveValue('1');
+    expect(screen.queryByRole('button', { name: 'Continuar a asignar técnico' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Guardar cambios/ })).toBeInTheDocument();
+  });
+});
+
 describe('ClasificarSolicitud: aviso de límite ya vencido', () => {
   // Registro: lunes 23 nov 08:00 en Lima. BAJA (72 h hábiles) → jueves 3 dic 17:00 en Lima
   const creadoEn = '2026-11-23T13:00:00Z';

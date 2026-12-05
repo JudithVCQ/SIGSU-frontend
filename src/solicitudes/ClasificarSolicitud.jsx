@@ -74,6 +74,13 @@ export default function ClasificarSolicitud() {
   };
   const [tried, setTried] = useState(false);
 
+  // Tras guardar: vuelve a mostrar el formulario con los valores vigentes
+  const editarDeNuevo = () => {
+    setSuccessInfo(null);
+    setErrSubmit('');
+    setTried(false);
+  };
+
   // Carga inicial de solicitud y catálogos
   const cargar = useCallback(() => {
     setLoading(true);
@@ -280,7 +287,13 @@ export default function ClasificarSolicitud() {
         }
       }
 
-      if (actual) setSolicitud(actual);
+      if (actual) {
+        setSolicitud(actual);
+        // El formulario de "Editar clasificación" parte de lo que quedó guardado
+        if (actual.categoriaId) setCategoriaId(String(actual.categoriaId));
+        if (actual.prioridadId) setPrioridadId(String(actual.prioridadId));
+        if (actual.areaId) setAreaId(String(actual.areaId));
+      }
       mostrarResultado({
         message: yaClasificada ? 'Clasificación actualizada con éxito.' : 'Solicitud clasificada con éxito.',
         estado: actual?.estado ?? 'Desconocido',
@@ -327,10 +340,14 @@ export default function ClasificarSolicitud() {
       </button>
 
       <PageHead
-        title={yaClasificada ? 'Editar clasificación' : 'Clasificar y priorizar solicitud'}
-        text={yaClasificada
-          ? 'Modifica la categoría, la prioridad o el área responsable. El plazo lo calcula el sistema.'
-          : 'Define la categoría, la prioridad y el área responsable. El plazo lo calcula el sistema.'}
+        title={successInfo
+          ? 'Clasificación guardada'
+          : (yaClasificada ? 'Editar clasificación' : 'Clasificar y priorizar solicitud')}
+        text={successInfo
+          ? 'Elige el siguiente paso o vuelve a editar la clasificación.'
+          : (yaClasificada
+            ? 'Modifica la categoría, la prioridad o el área responsable. El plazo lo calcula el sistema.'
+            : 'Define la categoría, la prioridad y el área responsable. El plazo lo calcula el sistema.')}
       />
 
       {/* Resumen de la solicitud a clasificar */}
@@ -455,6 +472,9 @@ export default function ClasificarSolicitud() {
                     onClick={() => navigate('/supervisor/solicitudes')}
                   >
                     Volver a la bandeja
+                  </Button>
+                  <Button variant="secondary" onClick={editarDeNuevo}>
+                    Editar clasificación
                   </Button>
                 </div>
               </div>
