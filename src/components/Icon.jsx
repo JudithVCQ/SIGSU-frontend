@@ -57,6 +57,12 @@ export default function Icon({ name, size = 20 }) {
         <path d="m17 8-5-5-5 5M12 3v12" />
       </>
     ),
+    download: (
+      <>
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+        <path d="m7 10 5 5 5-5M12 15V3" />
+      </>
+    ),
     check: <path d="m5 12 4 4L19 6" />,
     alert: (
       <>
@@ -66,6 +72,13 @@ export default function Icon({ name, size = 20 }) {
     ),
     close: <path d="M18 6 6 18M6 6l12 12" />,
     arrow: <path d="m15 18-6-6 6-6" />,
+    // Flecha circular: reabrir un caso
+    reabrir: (
+      <>
+        <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+        <path d="M3 3v5h5" />
+      </>
+    ),
     menu: <path d="M4 7h16M4 12h16M4 17h16" />,
     logout: (
       <>

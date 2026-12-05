@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { EVIDENCIA } from '../config/constants';
@@ -16,12 +16,22 @@ import {
   cambiarEstado,
   subirEvidencia,
 } from '../services/solicitudes.js';
-import { formatFechaVisual } from '../services/mappers.js';
+import { formatFechaVisual, formatTamano } from '../services/mappers.js';
+import { esEvidenciaRepetida } from '../services/evidencias.js';
+import { avisarCambioSolicitudes } from '../services/eventosSolicitudes.js';
 import PageHead from '../components/PageHead';
 import Button from '../components/Button';
 import Badge from '../components/Badge';
+import PlazoSolicitud from '../components/PlazoSolicitud';
 import Icon from '../components/Icon';
+import { SkeletonDetalle } from '../components/Skeleton';
+import { FormularioActividad } from '../components/ActividadSolicitud';
+import EmptyState from '../components/EmptyState';
+import ErrorState from '../components/ErrorState';
+import EvidenciasGaleria from '../components/EvidenciasGaleria';
 import ConfirmModal from '../components/ConfirmModal';
+import ModalSubirEvidencias from '../components/ModalSubirEvidencias';
+import { useToast } from '../components/Toast';
 import './solicitudes.css';
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
@@ -42,11 +52,15 @@ export default function AtencionSolicitud() {
   const [solucionTexto, setSolucionTexto] = useState('');
   const [solucionError, setSolucionError] = useState('');
   const [archivoError,  setArchivoError]  = useState('');
-  const [mensajeExito,  setMensajeExito]  = useState('');
+  // Archivos elegidos que esperan confirmación antes de subirse: [{ file, repetida }]
+  const [porSubir,      setPorSubir]      = useState([]);
+  const [subiendo,      setSubiendo]      = useState(false);
+  // Confirmaciones de las acciones como toasts
+  const toast = useToast();
   const [modalOpen,     setModalOpen]     = useState(false);
   const [submitting,    setSubmitting]    = useState(false);
 
-  useEffect(() => {
+  const cargar = useCallback(() => {
     if (USE_MOCKS) {
       const s = getMock(id);
       setSolicitud(s);
@@ -55,6 +69,7 @@ export default function AtencionSolicitud() {
       return;
     }
     setLoading(true);
+    setErrLoad('');
     getSolicitudByCodigo(id)
       .then(s => {
         setSolicitud(s);
@@ -65,14 +80,21 @@ export default function AtencionSolicitud() {
           getEvidencias(s.id).then(setEvidencias),
         ]);
       })
-      .catch(e => { setErrLoad(e.message ?? 'No se encontró la solicitud.'); setLoading(false); });
+      .catch((e) => {
+        setErrLoad(e?.status === 404
+          ? 'No encontramos la solicitud que buscas.'
+          : 'No pudimos cargar la orden de trabajo. Revisa tu conexión e inténtalo de nuevo.');
+        setLoading(false);
+      });
   }, [id]);
 
-  if (loading) return <div className="narrow-page"><p className="muted-note">Cargando orden de trabajo…</p></div>;
+  useEffect(() => { cargar(); }, [cargar]);
+
+  if (loading) return <div className="narrow-page"><SkeletonDetalle /></div>;
   if (errLoad) return (
     <div className="narrow-page">
-      <div className="message error" role="alert"><Icon name="alert" /><div><strong>{errLoad}</strong></div></div>
-      <Button onClick={() => navigate('/tecnico')}>Volver</Button>
+      <ErrorState message={errLoad} onRetry={cargar} />
+      <Button variant="secondary" onClick={() => navigate('/tecnico')}>Volver</Button>
     </div>
   );
   if (!solicitud) return null;
@@ -86,12 +108,12 @@ export default function AtencionSolicitud() {
     return (
       <div className="narrow-page">
         <PageHead title="Atención no disponible" text="No tienes asignada esta orden o no existe." />
-        <div className="empty">
-          <Icon name="alert" size={32} />
-          <strong>Acceso restringido</strong>
-          <p>Solo el técnico designado puede atender esta solicitud (RN-005).</p>
-          <Button onClick={() => navigate('/tecnico')}>Volver a mis asignaciones</Button>
-        </div>
+        <EmptyState
+          icon="alert"
+          title="Acceso restringido"
+          text="Solo el técnico designado puede atender esta solicitud."
+          action={<Button onClick={() => navigate('/tecnico')}>Volver a mis asignaciones</Button>}
+        />
       </div>
     );
   }
@@ -102,6 +124,8 @@ export default function AtencionSolicitud() {
   const esEnAtencion  = estadoApi === 'EN_ATENCION' || estadoUi === 'En atención';
   const esResuelta    = estadoApi === 'RESUELTA'    || estadoUi === 'Resuelta';
   const esCerrada     = estadoApi === 'CERRADA'     || estadoUi === 'Cerrada';
+  // Estados en los que el técnico aún no puede iniciar la atención ni agregar notas
+  const noAsignadaAun = !esAsignada && !esEnAtencion && !esResuelta && !esCerrada;
 
   // Iniciar atención
   const handleIniciarAtencion = async () => {
@@ -113,15 +137,17 @@ export default function AtencionSolicitud() {
         addComentarioSolicitud(solicitud.codigo, c);
         setSolicitud({ ...updated, comentarios: [...(updated.comentarios || []), c] });
         setSeguimientos(prev => [...prev, c]);
+        avisarCambioSolicitudes();
       } else {
         const updated = await cambiarEstado(solicitud.id, 'EN_ATENCION', {
           observacion: 'Atención iniciada por el técnico.',
         });
         setSolicitud(updated);
+        avisarCambioSolicitudes();
         const nuevo = await addSeguimiento(solicitud.id, 'Inició formalmente la atención técnica.');
         setSeguimientos(prev => [...prev, nuevo]);
       }
-      setMensajeExito("Atención iniciada. El estado cambió a 'En atención'.");
+      toast.success("Atención iniciada. El estado cambió a 'En atención'.");
     } catch (err) {
       alert(err.message ?? 'No se pudo iniciar la atención.');
     } finally { setSubmitting(false); }
@@ -142,38 +168,62 @@ export default function AtencionSolicitud() {
         setSeguimientos(prev => [...prev, nuevo]);
       }
       setNotaAvance('');
-      setMensajeExito('Nota de avance registrada.');
+      toast.success('Nota de avance registrada.');
     } catch (err) {
       alert(err.message ?? 'No se pudo registrar la nota.');
     } finally { setSubmitting(false); }
   };
 
-  // Subir evidencias
-  const handleUploadEvidencias = async (e) => {
+  // Elegir evidencias: se validan y esperan confirmación (no se pueden eliminar después)
+  const handleSeleccionEvidencias = (e) => {
     setArchivoError('');
-    const files = Array.from(e.target.files || []);
-    for (const f of files) {
+    const validos = [];
+    for (const f of Array.from(e.target.files || [])) {
       if (!EVIDENCIA.tipos.includes(f.type)) {
         setArchivoError(`Formato no admitido en "${f.name}". Usa PNG, JPG o PDF.`); continue;
       }
       if (f.size > EVIDENCIA.maxMB * 1024 * 1024) {
         setArchivoError(`"${f.name}" supera el peso máximo de ${EVIDENCIA.maxMB} MB.`); continue;
       }
+      validos.push({ file: f, repetida: esEvidenciaRepetida(f, evidencias) });
+    }
+    e.target.value = '';
+    if (validos.length) setPorSubir(validos);
+  };
+
+  const quitarDeSeleccion = (indice) => {
+    setPorSubir((prev) => prev.filter((_, i) => i !== indice));
+  };
+
+  // Subir las evidencias confirmadas, una a una
+  const handleSubirEvidencias = async () => {
+    setSubiendo(true);
+    setArchivoError('');
+    for (const { file: f } of porSubir) {
       try {
         if (USE_MOCKS) {
-          const ev = { nombre: f.name, tamano: `${(f.size / 1024 / 1024).toFixed(1)} MB` };
+          const ev = {
+            nombre: f.name,
+            nombreArchivo: f.name,
+            tipoMime: f.type,
+            tamanoBytes: f.size,
+            tamano: formatTamano(f.size),
+            autorId: user?.id ?? null,
+            autorNombre: user?.nombre ?? '',
+          };
           addEvidenciasSolicitud(solicitud.codigo, [ev]);
           setEvidencias(prev => [...prev, ev]);
         } else {
           const ev = await subirEvidencia(solicitud.id, f);
           setEvidencias(prev => [...prev, ev]);
         }
-        setMensajeExito(`Evidencia "${f.name}" adjuntada.`);
+        toast.success(`Evidencia "${f.name}" adjuntada.`);
       } catch (err) {
         setArchivoError(err.message ?? `Error al subir "${f.name}".`);
       }
     }
-    e.target.value = '';
+    setSubiendo(false);
+    setPorSubir([]);
   };
 
   // Pre-confirmar resolución
@@ -195,13 +245,15 @@ export default function AtencionSolicitud() {
       if (USE_MOCKS) {
         const updated = updateSolicitudEstado(solicitud.codigo, 'Resuelta', { solucion: solucionTexto.trim() });
         setSolicitud({ ...updated, solucion: solucionTexto.trim() });
+        avisarCambioSolicitudes();
       } else {
         const updated = await cambiarEstado(solicitud.id, 'RESUELTA', { solucion: solucionTexto.trim() });
         setSolicitud(updated);
+        avisarCambioSolicitudes();
         const nuevo = await addSeguimiento(solicitud.id, `Solución técnica registrada: ${solucionTexto.trim()}`);
         setSeguimientos(prev => [...prev, nuevo]);
       }
-      setMensajeExito('Solución registrada. La solicitud pasó a estado "Resuelta".');
+      toast.success('Solución registrada. La solicitud pasó a estado "Resuelta".');
     } catch (err) {
       alert(err.message ?? 'No se pudo marcar como resuelta.');
     } finally { setSubmitting(false); }
@@ -225,9 +277,12 @@ export default function AtencionSolicitud() {
         </div>
       </div>
 
-      {mensajeExito && (
-        <div className="message success" role="status" style={{ marginBottom: '16px' }}>
-          <Icon name="check" /><div><strong>{mensajeExito}</strong></div>
+      {noAsignadaAun && (
+        <div className="message" role="status" style={{ marginBottom: '24px' }}>
+          <Icon name="alert" />
+          <div>
+            <strong>Esta solicitud aún no figura como asignada. Pide al supervisor que revise su estado. Puedes dejar notas mientras tanto.</strong>
+          </div>
         </div>
       )}
 
@@ -270,6 +325,7 @@ export default function AtencionSolicitud() {
               <div><small>Ubicación</small><span>{solicitud.ubicacion}</span></div>
               <div><small>Estado actual</small><Badge texto={estadoUi} /></div>
               {solicitud.prioridad && <div><small>Prioridad asignada</small><Badge texto={solicitud.prioridad} /></div>}
+              <PlazoSolicitud solicitud={solicitud} />
             </div>
             <div className="description">
               <small>Descripción del problema</small>
@@ -277,12 +333,88 @@ export default function AtencionSolicitud() {
             </div>
           </section>
 
-          {/* Formulario de solución (solo En atención) */}
+          {/* Avances y notas */}
+          <section className="panel info-panel">
+            <h2>Actividad</h2>
+            {seguimientos.length === 0 ? (
+              <EmptyState title="Aún no hay actividad" text="Registra la primera nota cuando empieces a trabajar." compact />
+            ) : (
+              <div className="comments">
+                {seguimientos.map((c, idx) => (
+                  <div className="comment" key={c.id ?? idx}>
+                    <div className="avatar small staff">
+                      {(c.nombre || 'T').split(' ').map(w => w[0]).slice(0, 2).join('')}
+                    </div>
+                    <div>
+                      <div className="comment-head">
+                        <strong>{c.nombre}</strong>
+                        {c.rol && <span>{c.rol}</span>}
+                        <small>{c.tiempo}</small>
+                      </div>
+                      <p>{c.texto}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            {!esCerrada && (
+              <FormularioActividad
+                valor={notaAvance}
+                onChange={setNotaAvance}
+                onSubmit={handleAgregarAvance}
+                enviando={submitting}
+                etiqueta="Registrar nota de avance"
+                placeholder="Registrar una nota técnica de avance o coordinación..."
+                boton={submitting ? 'Guardando…' : 'Agregar nota de avance'}
+                nota="Visible para el solicitante y el supervisor"
+              />
+            )}
+          </section>
+
+          {/* Evidencias */}
+          <section className="panel info-panel">
+            <h2>Evidencias técnicas y del solicitante</h2>
+            {archivoError && (
+              <div className="message error" role="alert" style={{ marginBottom: '14px' }}>
+                <Icon name="alert" /><div><strong>Error de adjunto</strong><p>{archivoError}</p></div>
+              </div>
+            )}
+            {evidencias.length === 0 ? (
+              <EmptyState icon="image" title="Sin evidencias" text="No se han registrado evidencias para esta solicitud." compact />
+            ) : (
+              <EvidenciasGaleria evidencias={evidencias} solicitud={solicitud} />
+            )}
+            {esEnAtencion && (
+              <div style={{ marginTop: '20px' }}>
+                <button
+                  type="button"
+                  className="upload"
+                  onClick={() => fileInputRef.current?.click()}
+                  style={{ width: '100%' }}
+                >
+                  <Icon name="upload" size={20} />
+                  <span>
+                    <strong>Adjuntar foto o reporte técnico de atención</strong>
+                    <small>{EVIDENCIA.formatosTexto}</small>
+                  </span>
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  hidden
+                  multiple
+                  accept={EVIDENCIA.tipos.join(',')}
+                  onChange={handleSeleccionEvidencias}
+                />
+              </div>
+            )}
+          </section>
+          {/* Formulario de solución (solo En atención): al final, tras Actividad y Evidencias */}
           {esEnAtencion && (
             <section className="panel info-panel">
               <h2>Registrar solución técnica</h2>
               <p className="hint-text" style={{ marginBottom: '16px' }}>
-                RN-006: Solo con solución registrada la solicitud puede pasar a &quot;Resuelta&quot;.
+                Solo con solución registrada la solicitud puede pasar a &quot;Resuelta&quot;.
               </p>
               {solucionError && (
                 <div className="message error" role="alert" style={{ marginBottom: '16px' }}>
@@ -324,91 +456,6 @@ export default function AtencionSolicitud() {
             </section>
           )}
 
-          {/* Avances y notas */}
-          <section className="panel info-panel">
-            <h2>Avances y notas de trabajo</h2>
-            {seguimientos.length === 0 ? (
-              <p className="muted-note">Aún no se han registrado notas de avance.</p>
-            ) : (
-              <div className="comments">
-                {seguimientos.map((c, idx) => (
-                  <div className="comment" key={c.id ?? idx}>
-                    <div className="avatar small staff">
-                      {(c.nombre || 'T').split(' ').map(w => w[0]).slice(0, 2).join('')}
-                    </div>
-                    <div>
-                      <div className="comment-head">
-                        <strong>{c.nombre}</strong>
-                        {c.rol && <span>{c.rol}</span>}
-                        <small>{c.tiempo}</small>
-                      </div>
-                      <p>{c.texto}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-            {esEnAtencion && (
-              <form className="comment-form" onSubmit={handleAgregarAvance}>
-                <textarea
-                  aria-label="Registrar nota de avance"
-                  placeholder="Registrar una nota técnica de avance o coordinación..."
-                  value={notaAvance}
-                  onChange={(e) => setNotaAvance(e.target.value)}
-                />
-                <Button type="submit" icon="send" disabled={submitting || !notaAvance.trim()}>
-                  {submitting ? 'Guardando…' : 'Agregar nota de avance'}
-                </Button>
-              </form>
-            )}
-          </section>
-
-          {/* Evidencias */}
-          <section className="panel info-panel">
-            <h2>Evidencias técnicas y del solicitante</h2>
-            {archivoError && (
-              <div className="message error" role="alert" style={{ marginBottom: '14px' }}>
-                <Icon name="alert" /><div><strong>Error de adjunto</strong><p>{archivoError}</p></div>
-              </div>
-            )}
-            {evidencias.length === 0 ? (
-              <p className="muted-note">No se han registrado evidencias para esta solicitud.</p>
-            ) : (
-              <div className="evidence-grid">
-                {evidencias.map((f, i) => (
-                  <div className="evidence" key={f.id ?? i}>
-                    <div className="evidence-thumb"><Icon name="image" size={26} /></div>
-                    <strong>{f.nombre || f.name}</strong>
-                    <small>{f.tamano || f.size}</small>
-                  </div>
-                ))}
-              </div>
-            )}
-            {esEnAtencion && (
-              <div style={{ marginTop: '20px' }}>
-                <button
-                  type="button"
-                  className="upload"
-                  onClick={() => fileInputRef.current?.click()}
-                  style={{ width: '100%' }}
-                >
-                  <Icon name="upload" size={20} />
-                  <span>
-                    <strong>Adjuntar foto o reporte técnico de atención</strong>
-                    <small>{EVIDENCIA.formatosTexto}</small>
-                  </span>
-                </button>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  hidden
-                  multiple
-                  accept={EVIDENCIA.tipos.join(',')}
-                  onChange={handleUploadEvidencias}
-                />
-              </div>
-            )}
-          </section>
         </main>
 
         {/* Panel lateral */}
@@ -424,15 +471,15 @@ export default function AtencionSolicitud() {
             </p>
             <div style={{ marginTop: '20px', paddingTop: '16px', borderTop: '1px solid var(--borde)' }}>
               <div className="card-label">DATOS RÁPIDOS</div>
-              <p style={{ fontSize: '11px', color: 'var(--muted)', margin: '4px 0' }}>
+              <p style={{ fontSize: '13px', color: 'var(--muted)', margin: '4px 0' }}>
                 <strong>Código:</strong> {solicitud.codigo}
               </p>
               {solicitud.prioridad && (
-                <p style={{ fontSize: '11px', color: 'var(--muted)', margin: '4px 0' }}>
+                <p style={{ fontSize: '13px', color: 'var(--muted)', margin: '4px 0' }}>
                   <strong>Prioridad:</strong> {solicitud.prioridad}
                 </p>
               )}
-              <p style={{ fontSize: '11px', color: 'var(--muted)', margin: '4px 0' }}>
+              <p style={{ fontSize: '13px', color: 'var(--muted)', margin: '4px 0' }}>
                 <strong>Ubicación:</strong> {solicitud.ubicacion}
               </p>
             </div>
@@ -440,10 +487,20 @@ export default function AtencionSolicitud() {
         </aside>
       </div>
 
+      {porSubir.length > 0 && (
+        <ModalSubirEvidencias
+          archivos={porSubir}
+          onQuitar={quitarDeSeleccion}
+          onCancel={() => setPorSubir([])}
+          onConfirm={handleSubirEvidencias}
+          subiendo={subiendo}
+        />
+      )}
+
       <ConfirmModal
         isOpen={modalOpen}
         title="¿Marcar solicitud como Resuelta?"
-        message="Confirma que los trabajos han concluido y la solución fue verificada. La solicitud pasará a revisión del supervisor (RN-006 y RN-007)."
+        message="Confirma que los trabajos han concluido y la solución fue verificada. La solicitud pasará a revisión del supervisor."
         confirmText="Confirmar resolución"
         cancelText="Continuar editando"
         isDestructive={false}

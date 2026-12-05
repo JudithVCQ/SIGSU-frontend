@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36">
+  <!-- Logo de SIGSU (LogoMarca en src/components/Logo.jsx) con los colores de tokens.css:
+       fondo --primario, línea y puntos --superficie, punto final --acento, check --texto -->
+  <rect width="36" height="36" rx="10" fill="#7A1E26"/>
+  <path d="M9 26 L18 18 L27 10" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="9" cy="26" r="3" fill="#FFFFFF"/>
+  <circle cx="18" cy="18" r="3" fill="#FFFFFF"/>
+  <circle cx="27" cy="10" r="5.2" fill="#C9A14A"/>
+  <path d="M24.6 10.2 l1.8 1.8 l3.2 -3.6" fill="none" stroke="#1C1917" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { getSolicitudByCodigo as getMock, SOLICITUDES_MOCK } from '../mocks/solicitudes';
 import {
@@ -8,12 +8,23 @@ import {
   cambiarEstado,
 } from '../services/solicitudes.js';
 import { getErrorMessage } from '../services/apiClient.js';
+import { avisarCambioSolicitudes } from '../services/eventosSolicitudes.js';
 import { formatFechaVisual } from '../services/mappers.js';
+import { estadoApiDe } from '../routes/vistasRapidas';
+import { useMigaActual } from '../hooks/useMigaActual';
 import PageHead from '../components/PageHead';
 import Button from '../components/Button';
 import Badge from '../components/Badge';
+import PlazoSolicitud from '../components/PlazoSolicitud';
 import Icon from '../components/Icon';
+import { SkeletonDetalle } from '../components/Skeleton';
+import ErrorState from '../components/ErrorState';
+import EmptyState from '../components/EmptyState';
+import EvidenciasGaleria from '../components/EvidenciasGaleria';
+import ActividadSolicitud, { construirActividad } from '../components/ActividadSolicitud';
 import ConfirmModal from '../components/ConfirmModal';
+import { useToast } from '../components/Toast';
+import PanelReapertura from '../components/PanelReapertura';
 import './solicitudes.css';
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
@@ -33,21 +44,23 @@ export default function RevisarCerrar() {
   const [submitting,  setSubmitting]  = useState(false);
   const [errSubmit,   setErrSubmit]   = useState('');
   const [cerradaExito,setCerradaExito]= useState(false);
+  const toast = useToast();
 
-  useEffect(() => {
+  const cargar = useCallback(() => {
     setLoading(true);
     setErrLoad('');
 
     if (USE_MOCKS) {
       const s = getMock(id);
       if (!s) {
-        setErrLoad('No se encontró la solicitud.');
+        setErrLoad('No encontramos la solicitud que buscas.');
       } else {
         setSolicitud(s);
         setEvidencias(s.evidencias || []);
+        // En orden cronológico, como lo devuelve el backend
         setHistorial([
-          { id: 1, estadoOrigen: 'En atención', estadoDestino: 'Resuelta', cambiadoPor: s.responsable, observacion: 'Solución registrada', tiempo: s.fecha },
-          { id: 2, estadoOrigen: 'Asignada', estadoDestino: 'En atención', cambiadoPor: s.responsable, observacion: 'Inicio de labores', tiempo: s.fecha },
+          { id: 1, estadoOrigen: 'Asignada', estadoDestino: 'En atención', cambiadoPor: s.responsable, observacion: 'Inicio de labores', tiempo: s.fecha },
+          { id: 2, estadoOrigen: 'En atención', estadoDestino: 'Resuelta', cambiadoPor: s.responsable, observacion: 'Solución registrada', tiempo: s.fecha },
         ]);
       }
       setLoading(false);
@@ -66,22 +79,45 @@ export default function RevisarCerrar() {
         if (resEvi.status === 'fulfilled') setEvidencias(resEvi.value || []);
         if (resHist.status === 'fulfilled') setHistorial(resHist.value || []);
       })
-      .catch((err) => {
-        setErrLoad(getErrorMessage(err, 'No se pudo cargar la información para revisión.'));
+      .catch(() => {
+        setErrLoad('No pudimos cargar la información para la revisión. Revisa tu conexión e inténtalo de nuevo.');
       })
       .finally(() => setLoading(false));
   }, [id]);
 
+  useEffect(() => { cargar(); }, [cargar]);
+
+  // Con una reapertura pendiente la tarea es decidirla, no cerrar (RN-016). Tras rechazarla
+  // (reaperturaPendiente pasa a false) vuelve a ser "Revisar y cerrar".
+  const revisandoReapertura = Boolean(solicitud?.reaperturaPendiente)
+    && !cerradaExito
+    && estadoApiDe(solicitud) === 'RESUELTA';
+  useMigaActual(revisandoReapertura ? 'Revisar reapertura' : '');
+
+  const handleDecisionReapertura = (decision) => {
+    // Aprobada: el caso vuelve a atención y ya no hay nada que cerrar aquí
+    if (decision === 'APROBAR') {
+      navigate(`/solicitudes/${solicitud.codigo}`);
+      return;
+    }
+    // Rechazada: sigue Resuelta y ya se puede cerrar
+    setSolicitud((prev) => ({ ...prev, reaperturaPendiente: false, reaperturaId: null }));
+  };
+
   const handleConfirmarCierre = async () => {
     setModalOpen(false);
+    if (solicitud.reaperturaPendiente) return;
     setSubmitting(true);
     setErrSubmit('');
 
     if (USE_MOCKS) {
       const target = SOLICITUDES_MOCK.find((s) => s.codigo === (solicitud.codigo || id));
-      if (target) target.estado = 'Cerrada';
-      setSolicitud((prev) => ({ ...prev, estado: 'Cerrada' }));
+      const cierre = { estado: 'Cerrada', estadoApi: 'CERRADA', tipoCierre: 'RESUELTA', cerradaEn: new Date().toISOString() };
+      if (target) Object.assign(target, cierre);
+      setSolicitud((prev) => ({ ...prev, ...cierre }));
       setCerradaExito(true);
+      avisarCambioSolicitudes();
+      toast.success(`Solicitud ${solicitud.codigo} cerrada con éxito.`);
       setSubmitting(false);
       return;
     }
@@ -90,10 +126,13 @@ export default function RevisarCerrar() {
       // Invocar PUT /api/solicitudes/{id}/estado con CERRADA
       const updated = await cambiarEstado(solicitud.id, 'CERRADA', {
         observacion: observacion.trim() || 'Conformidad de servicio otorgada por el supervisor.',
+        tipoCierre: 'RESUELTA',
       });
 
       setSolicitud(updated);
       setCerradaExito(true);
+      avisarCambioSolicitudes();
+      toast.success(`Solicitud ${updated?.codigo || solicitud.codigo} cerrada con éxito.`);
     } catch (err) {
       setErrSubmit(getErrorMessage(err, 'No se pudo cerrar la solicitud. Verifica permisos o estado.'));
     } finally {
@@ -104,7 +143,7 @@ export default function RevisarCerrar() {
   if (loading) {
     return (
       <div className="narrow-page">
-        <p className="muted-note">Cargando datos de resolución y evidencias…</p>
+        <SkeletonDetalle />
       </div>
     );
   }
@@ -112,11 +151,8 @@ export default function RevisarCerrar() {
   if (errLoad || !solicitud) {
     return (
       <div className="narrow-page">
-        <div className="message error" role="alert">
-          <Icon name="alert" />
-          <div><strong>{errLoad || 'Solicitud no encontrada'}</strong></div>
-        </div>
-        <Button onClick={() => navigate('/supervisor/solicitudes')}>Volver a solicitudes</Button>
+        <ErrorState message={errLoad || 'No encontramos la solicitud que buscas.'} onRetry={errLoad ? cargar : undefined} />
+        <Button variant="secondary" onClick={() => navigate('/supervisor/solicitudes')}>Volver a solicitudes</Button>
       </div>
     );
   }
@@ -142,7 +178,7 @@ export default function RevisarCerrar() {
         <div className="message error" role="alert" style={{ padding: '20px' }}>
           <Icon name="alert" size={24} />
           <div>
-            <strong style={{ fontSize: '15px' }}>Restricción de cierre (Regla de negocio RN-007)</strong>
+            <strong style={{ fontSize: '15px' }}>Restricción de cierre</strong>
             <p style={{ margin: '6px 0 16px 0', lineHeight: 1.5 }}>
               Solo una solicitud con estado <strong>Resuelta</strong> puede ser cerrada formalmente tras la conformidad del servicio.
               El estado actual de esta solicitud es <strong>{solicitud.estado}</strong>.
@@ -166,30 +202,33 @@ export default function RevisarCerrar() {
         <Icon name="arrow" size={18} /> Volver a solicitudes
       </button>
 
-      <PageHead
-        title="Revisar y cerrar solicitud"
-        text="Verifica la solución técnica y evidencias antes de otorgar la conformidad formal (RN-007)."
-      />
+      {revisandoReapertura ? (
+        <PageHead
+          title="Revisar reapertura"
+          text="El solicitante pidió reabrir el caso. Decide si vuelve a atención o sigue resuelto."
+        />
+      ) : (
+        <PageHead
+          title="Revisar y cerrar solicitud"
+          text="Verifica la solución técnica y evidencias antes de otorgar la conformidad formal."
+        />
+      )}
 
-      {/* Pantalla de éxito tras el cierre */}
+      {/* Tras el cierre: la confirmación va en un toast; aquí quedan el estado y los siguientes pasos */}
       {cerradaExito && (
-        <div className="message success" role="status" style={{ marginBottom: '24px' }}>
-          <Icon name="check" size={24} />
-          <div>
-            <strong style={{ fontSize: '15px' }}>Solicitud cerrada formalmente con éxito</strong>
-            <p style={{ margin: '6px 0 14px 0' }}>
-              La solicitud <strong>{solicitud.codigo}</strong> ha pasado a estado <strong>Cerrada</strong>. El historial queda archivado con conformidad de supervisión.
-            </p>
-            <div style={{ display: 'flex', gap: '10px' }}>
-              <Button onClick={() => navigate(`/solicitudes/${solicitud.codigo}`)}>
-                Ver detalle final
-              </Button>
-              <Button variant="secondary" onClick={() => navigate('/supervisor/solicitudes')}>
-                Ir a la bandeja
-              </Button>
-            </div>
+        <section className="panel" style={{ padding: '20px', marginBottom: '24px' }}>
+          <p style={{ margin: '0 0 14px 0' }}>
+            La solicitud <strong>{solicitud.codigo}</strong> está en estado <strong>Cerrada</strong>. El historial queda archivado con conformidad de supervisión.
+          </p>
+          <div className="row wrap">
+            <Button onClick={() => navigate(`/solicitudes/${solicitud.codigo}`)}>
+              Ver detalle final
+            </Button>
+            <Button variant="secondary" onClick={() => navigate('/supervisor/solicitudes')}>
+              Ir a la bandeja
+            </Button>
           </div>
-        </div>
+        </section>
       )}
 
       {/* Error al intentar cerrar */}
@@ -200,11 +239,15 @@ export default function RevisarCerrar() {
         </div>
       )}
 
+      {!cerradaExito && solicitud.reaperturaPendiente && (
+        <PanelReapertura solicitud={solicitud} onDecidida={handleDecisionReapertura} />
+      )}
+
       {/* Datos del servicio y técnico */}
-      <section className="panel info-panel" style={{ marginBottom: '20px' }}>
+      <section className="panel info-panel resumen-solicitud" style={{ marginBottom: '20px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '8px' }}>
-          <div>
-            <span className="code" style={{ marginRight: '8px' }}>{solicitud.codigo}</span>
+          <div className="row wrap">
+            <span className="code">{solicitud.codigo}</span>
             <Badge texto={solicitud.estado} />
             {solicitud.prioridad && <Badge texto={solicitud.prioridad} />}
           </div>
@@ -213,12 +256,13 @@ export default function RevisarCerrar() {
           </small>
         </div>
 
-        <h2 style={{ marginTop: '12px', fontSize: '18px' }}>{solicitud.titulo}</h2>
-        <div className="info-grid" style={{ marginTop: '12px' }}>
+        <h2>{solicitud.titulo}</h2>
+        <div className="info-grid">
           <div><small>Categoría</small><span>{solicitud.categoria || '—'}</span></div>
           <div><small>Ubicación</small><span>{solicitud.ubicacion || '—'}</span></div>
           <div><small>Solicitante</small><span>{solicitud.solicitante || '—'}</span></div>
           <div><small>Fecha registro</small><span>{solicitud.fecha || formatFechaVisual(solicitud.creadoEn)}</span></div>
+          <PlazoSolicitud solicitud={solicitud} />
         </div>
 
         <div className="description" style={{ marginTop: '14px' }}>
@@ -246,40 +290,20 @@ export default function RevisarCerrar() {
       <section className="panel info-panel" style={{ marginBottom: '20px' }}>
         <h2 style={{ fontSize: '16px' }}>Evidencias fotográficas / documentales</h2>
         {evidencias.length === 0 ? (
-          <p className="muted-note">No se adjuntaron archivos de evidencia a esta solicitud.</p>
+          <EmptyState icon="image" title="Sin evidencias" text="No se adjuntaron archivos de evidencia a esta solicitud." compact />
         ) : (
-          <div className="evidence-grid" style={{ marginTop: '12px' }}>
-            {evidencias.map((f, i) => (
-              <div className="evidence" key={f.id ?? i}>
-                <div className="evidence-thumb"><Icon name="image" size={26} /></div>
-                <strong>{f.nombre || f.name}</strong>
-                <small>{f.tamano || f.size}</small>
-              </div>
-            ))}
-          </div>
+          <EvidenciasGaleria evidencias={evidencias} solicitud={solicitud} style={{ marginTop: '12px' }} />
         )}
       </section>
 
-      {/* Historial de transiciones */}
-      <section className="panel timeline" style={{ marginBottom: '24px' }}>
-        <h2 style={{ fontSize: '16px' }}>Trazabilidad del ciclo de atención</h2>
-        {historial.length === 0 ? (
-          <p className="muted-note">Sin registros en el historial.</p>
-        ) : (
-          [...historial].reverse().map((h, idx) => (
-            <div className="timeline-item" key={h.id ?? idx}>
-              <div className={`timeline-dot ${idx === 0 ? 'active' : ''}`}>
-                {idx === 0 && <Icon name="check" size={12} />}
-              </div>
-              <div>
-                <strong>{h.estadoOrigen} → {h.estadoDestino}</strong>
-                <p>{h.observacion || (h.cambiadoPor ? `Registrado por ${h.cambiadoPor}` : '')}</p>
-                <small>{h.tiempo || h.cambiadoEn || ''}</small>
-              </div>
-            </div>
-          ))
-        )}
-      </section>
+      {/* Historial de transiciones (RF-022): misma línea de tiempo que la Actividad del
+          detalle, de lo más antiguo a lo más reciente */}
+      <div style={{ marginBottom: '24px' }}>
+        <ActividadSolicitud
+          titulo="Trazabilidad del ciclo de atención"
+          eventos={construirActividad({ solicitud, historial })}
+        />
+      </div>
 
       {/* Formulario de cierre si aún no está cerrada */}
       {!cerradaExito && (
@@ -299,6 +323,13 @@ export default function RevisarCerrar() {
             />
           </label>
 
+          {solicitud.reaperturaPendiente && (
+            <p className="aviso-neutro" style={{ margin: '16px 0 0' }} id="cierre-bloqueado">
+              <Icon name="alert" size={16} />
+              Hay una reapertura pendiente de decisión
+            </p>
+          )}
+
           <div style={{ marginTop: '20px', display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
             <Button
               variant="secondary"
@@ -310,7 +341,7 @@ export default function RevisarCerrar() {
             <Button
               variant="primary"
               icon="check"
-              disabled={submitting}
+              disabled={submitting || solicitud.reaperturaPendiente}
               onClick={() => setModalOpen(true)}
             >
               {submitting ? 'Cerrando…' : 'Cerrar solicitud formalmente'}
@@ -323,7 +354,7 @@ export default function RevisarCerrar() {
       <ConfirmModal
         isOpen={modalOpen}
         title="¿Confirmar cierre definitivo de la solicitud?"
-        message={`Confirma que la solución de la solicitud ${solicitud.codigo} fue revisada y cumple con la calidad requerida. Esta acción dará por finalizado el servicio formalmente (RN-007).`}
+        message={`Confirma que la solución de la solicitud ${solicitud.codigo} fue revisada y cumple con la calidad requerida. Esta acción dará por finalizado el servicio formalmente.`}
         confirmText="Aprobar y cerrar"
         cancelText="Volver a revisar"
         isDestructive={false}

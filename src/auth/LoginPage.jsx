@@ -1,8 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useToast } from '../components/Toast';
 import { useAuth } from '../hooks/useAuth';
 import { ROLES, ROLE_HOME } from '../config/constants';
-import { onSlowRequest } from '../services/apiClient.js';
 import AuthShell from './AuthShell';
 import Button from '../components/Button';
 import FormField from '../components/FormField';
@@ -19,24 +19,24 @@ export default function LoginPage() {
   const [params]   = useSearchParams();
 
   const notice     = location.state?.notice || '';
+  // El aviso de la pantalla anterior (ej. sesión cerrada) se muestra como toast, una sola vez
+  const toast = useToast();
+  const avisoMostrado = useRef(null);
+  useEffect(() => {
+    if (!notice || avisoMostrado.current === location.key) return;
+    avisoMostrado.current = location.key;
+    toast.success(notice);
+  }, [notice, location.key, toast]);
   // Mensaje de sesión caducada enviado por apiClient vía query param
   const expiredMsg = params.get('expired') === '1'
     ? (params.get('msg') || 'Tu sesión ha caducado. Inicia sesión nuevamente.')
     : '';
 
-  const [correo,    setCorreo]    = useState('');
+  // Tras registrarse, /registro envía el correo para dejarlo ya escrito
+  const [correo,    setCorreo]    = useState(location.state?.correo || '');
   const [password,  setPassword]  = useState('');
   const [error,     setError]     = useState(null); // { title, message }
   const [loading,   setLoading]   = useState(false);
-  const [slowMsg,   setSlowMsg]   = useState('');
-
-  // Suscripción al aviso de lentitud del servidor
-  useEffect(() => {
-    const unsub = onSlowRequest((pending) =>
-      setSlowMsg(pending ? 'Conectando con el servidor, puede tardar unos segundos…' : '')
-    );
-    return unsub;
-  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -91,7 +91,6 @@ export default function LoginPage() {
       setError({ title, message });
     } finally {
       setLoading(false);
-      setSlowMsg('');
     }
   };
 
@@ -103,18 +102,8 @@ export default function LoginPage() {
 
   return (
     <AuthShell>
-      <div className="eyebrow">ACCESO</div>
       <h1>Iniciar sesión</h1>
-      <p className="auth-lead">
-        Ingresa con tu cuenta institucional para registrar y seguir tus solicitudes.
-      </p>
-
-      {notice && (
-        <div className="message success" role="status">
-          <Icon name="check" />
-          <div><strong>{notice}</strong></div>
-        </div>
-      )}
+      <p className="auth-lead">Ingresa con tu correo institucional</p>
 
       {expiredMsg && (
         <div className="message error" role="alert">
@@ -130,13 +119,6 @@ export default function LoginPage() {
             <strong>{error.title}</strong>
             <p>{error.message}</p>
           </div>
-        </div>
-      )}
-
-      {slowMsg && !error && (
-        <div className="message" style={{ background: 'var(--verde-suave)', color: 'var(--carbon)' }} role="status">
-          <Icon name="clock" />
-          <div><p>{slowMsg}</p></div>
         </div>
       )}
 
@@ -165,8 +147,7 @@ export default function LoginPage() {
       </form>
 
       <p className="auth-switch">
-        ¿Aún no tienes cuenta?{' '}
-        <Link to="/registro" className="text-link">Regístrate</Link>
+        ¿No tienes cuenta? <Link to="/registro">Regístrate</Link>
       </p>
 
       {/* Acceso rápido por rol: SOLO en modo mocks */}

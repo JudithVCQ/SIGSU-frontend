@@ -1,8 +1,8 @@
-import { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useState, useEffect, useCallback } from 'react';
+import { useParams, useNavigate, Navigate, Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
-import { ROLES } from '../config/constants';
-import { getSolicitudByCodigo as getMock, ESTADO_NIVEL as ESTADO_NIVEL_MOCK } from '../mocks/solicitudes';
+import { ROLES, ESTADOS } from '../config/constants';
+import { getSolicitudByCodigo as getMock } from '../mocks/solicitudes';
 import {
   getSolicitudByCodigo,
   getSeguimientos,
@@ -10,12 +10,25 @@ import {
   getEvidencias,
   getHistorial,
 } from '../services/solicitudes.js';
-import { ESTADO_NIVEL } from '../services/mappers.js';
 import { formatFechaVisual } from '../services/mappers.js';
 import Badge from '../components/Badge';
+import PlazoSolicitud from '../components/PlazoSolicitud';
 import Button from '../components/Button';
 import Icon from '../components/Icon';
+import { SkeletonDetalle } from '../components/Skeleton';
+import ErrorState from '../components/ErrorState';
+import EvidenciasGaleria from '../components/EvidenciasGaleria';
+import ActividadSolicitud, { construirActividad, FormularioActividad } from '../components/ActividadSolicitud';
 import SolicitudesSolicitantePanel from '../components/SolicitudesSolicitantePanel';
+import CalificacionServicio from '../components/CalificacionServicio';
+import ConfirmModal from '../components/ConfirmModal';
+import { useToast } from '../components/Toast';
+import { solicitar as solicitarReapertura } from '../services/reaperturas.js';
+import { mensajeBackend } from './mensajeBackend';
+import { nombreConVinculo } from '../utils/nombreConVinculo';
+import ModalDuplicado from '../components/ModalDuplicado';
+import { estadoApiDe } from '../routes/vistasRapidas';
+import { esReasignable } from '../utils/reasignacion';
 import './solicitudes.css';
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
@@ -36,11 +49,25 @@ export default function DetalleSolicitud() {
   const [errHist,     setErrHist]     = useState('');
   const [nuevoComentario, setNuevoComentario] = useState('');
   const [sendingComment,  setSendingComment]  = useState(false);
+  const [modalReapertura, setModalReapertura] = useState(false);
+  const [reabriendo,      setReabriendo]      = useState(false);
+  const [principal,       setPrincipal]       = useState(null); // principal elegida para un duplicado
+  const toast = useToast();
 
-  useEffect(() => {
+  // Seguimientos, evidencias e historial: cada uno falla por separado y se puede reintentar
+  const cargarAnidados = useCallback((solicitudId) => {
+    setErrSeg(''); setErrEvi(''); setErrHist('');
+    return Promise.allSettled([
+      getSeguimientos(solicitudId).then(setSeguimientos).catch(() => setErrSeg('No pudimos cargar los comentarios.')),
+      getEvidencias(solicitudId).then(setEvidencias).catch(() => setErrEvi('No pudimos cargar las evidencias.')),
+      getHistorial(solicitudId).then(setHistorial).catch(() => setErrHist('No pudimos cargar el historial.')),
+    ]);
+  }, []);
+
+  const cargar = useCallback(() => {
     if (USE_MOCKS) {
       const s = getMock(id);
-      setSolicitud(s);
+      setSolicitud(s ? { ...s } : s); // copia: así una recarga tras cambiarla se vuelve a pintar
       setSeguimientos(s?.comentarios ?? []);
       setEvidencias(s?.evidencias ?? []);
       // Timeline simulado (mocks no tienen historial real)
@@ -49,19 +76,22 @@ export default function DetalleSolicitud() {
     }
 
     setLoading(true);
+    setErrSol('');
     getSolicitudByCodigo(id)
       .then((s) => {
         setSolicitud(s);
         setLoading(false);
-        // Carga paralela de los recursos anidados
-        Promise.allSettled([
-          getSeguimientos(s.id).then(setSeguimientos).catch(e => setErrSeg(e.message)),
-          getEvidencias(s.id).then(setEvidencias).catch(e => setErrEvi(e.message)),
-          getHistorial(s.id).then(setHistorial).catch(e => setErrHist(e.message)),
-        ]);
+        cargarAnidados(s.id);
       })
-      .catch(e => { setErrSol(e.message ?? 'No se encontró la solicitud.'); setLoading(false); });
-  }, [id]);
+      .catch((e) => {
+        setErrSol(e?.status === 404
+          ? 'No encontramos la solicitud que buscas.'
+          : 'No pudimos cargar la solicitud. Revisa tu conexión e inténtalo de nuevo.');
+        setLoading(false);
+      });
+  }, [id, cargarAnidados]);
+
+  useEffect(() => { cargar(); }, [cargar]);
 
   const handleSendComment = async (e) => {
     e.preventDefault();
@@ -87,23 +117,48 @@ export default function DetalleSolicitud() {
     }
   };
 
-  if (loading) return <div className="narrow-page"><p className="muted-note">Cargando solicitud…</p></div>;
+  const handleReapertura = async () => {
+    setModalReapertura(false);
+    setReabriendo(true);
+    try {
+      const reapertura = await solicitarReapertura(solicitud.id);
+      setSolicitud((prev) => ({ ...prev, reaperturaPendiente: true, reaperturaId: reapertura?.id ?? null }));
+      toast.success('Reapertura solicitada.');
+    } catch (err) {
+      toast.error(mensajeBackend(err, 'No se pudo solicitar la reapertura.'));
+    } finally {
+      setReabriendo(false);
+    }
+  };
+
+  if (loading) return <div className="narrow-page"><SkeletonDetalle /></div>;
   if (errSol)  return (
     <div className="narrow-page">
-      <div className="message error" role="alert">
-        <Icon name="alert" /><div><strong>{errSol}</strong></div>
-      </div>
-      <Button onClick={() => navigate(-1)}>Volver</Button>
+      <ErrorState message={errSol} onRetry={cargar} />
+      <Button variant="secondary" onClick={() => navigate(-1)}>Volver</Button>
     </div>
   );
   if (!solicitud) return null;
 
   const isSupervisor    = user?.rol === ROLES.SUPERVISOR;
   const isTecnico       = user?.rol === ROLES.TECNICO;
-  const esMiSolicitud   = isTecnico && solicitud.responsableId === user?.id;
+  const esMiSolicitud   = isTecnico
+    && solicitud.responsableId != null
+    && String(solicitud.responsableId) === String(user?.id);
+  const isAdmin         = user?.rol === ROLES.ADMIN;
+
+  // El técnico responsable trabaja la solicitud desde su pantalla de atención
+  if (esMiSolicitud) {
+    return <Navigate to={`/tecnico/atencion/${solicitud.codigo}`} replace />;
+  }
+  const isSolicitante   = user?.rol === ROLES.SOLICITANTE;
+  // En mocks el login simulado no coincide con los solicitanteId de los datos: basta el rol.
+  const esDuenoSolicitud = isSolicitante && (
+    USE_MOCKS || solicitud.solicitanteId == null || String(solicitud.solicitanteId) === String(user?.id)
+  );
 
   const estadoUi  = solicitud.estado ?? '';
-  const nivel     = ESTADO_NIVEL[estadoUi] ?? (USE_MOCKS ? (ESTADO_NIVEL_MOCK?.[estadoUi] ?? 0) : 0);
+  const puedeReabrir = esDuenoSolicitud && solicitud.estadoApi === 'RESUELTA' && !solicitud.reaperturaPendiente;
 
   const getBackPath = () => {
     if (isSupervisor) return '/supervisor/solicitudes';
@@ -120,19 +175,34 @@ export default function DetalleSolicitud() {
     return name.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
   };
 
-  // Timeline: preferir historial real, o simular si está en mocks
-  const timelineItems = historial.length > 0
-    ? [...historial].reverse()
-    : (USE_MOCKS ? buildMockTimeline(solicitud, nivel) : []);
+  const eventos = construirActividad({
+    solicitud,
+    historial,
+    comentarios: seguimientos,
+  });
 
-  const textosEstado = {
+  const esPersonal = isSupervisor || isAdmin;
+  const textosEstado = esPersonal ? {
+    'Registrada':    'Pendiente de clasificar y asignar.',
+    'En evaluación': 'Clasificada. Falta asignar un técnico.',
+    'Asignada':      'Tiene responsable. La atención comenzará pronto.',
+    'En atención':   'El técnico responsable está atendiendo la solicitud.',
+    'Resuelta':      'El técnico documentó la solución. Pendiente de revisión y cierre.',
+    'Cerrada':       'La solicitud fue cerrada. El historial queda disponible.',
+  } : {
     'Registrada':    'Tu solicitud espera ser clasificada y asignada.',
-    'En evaluación': 'Solicitud clasificada. Esperando asignación de técnico.',
+    'En evaluación': 'Tu solicitud fue clasificada. Esperando asignación de técnico.',
     'Asignada':      'Ya tiene responsable. La atención comenzará pronto.',
     'En atención':   'El responsable está trabajando en tu solicitud.',
     'Resuelta':      'El servicio fue completado. Gracias por reportarlo.',
     'Cerrada':       'La solicitud fue cerrada. El historial queda disponible.',
   };
+  // RESUELTA con una reapertura pendiente: el caso no está completado para el solicitante
+  const textoEstado = !esPersonal && estadoApiDe(solicitud) === 'RESUELTA' && solicitud.reaperturaPendiente
+    ? 'Pediste reabrir el caso. El supervisor lo está revisando.'
+    : textosEstado[estadoUi] ?? '';
+  const pasoActual = ESTADOS.indexOf(estadoUi);
+  const tieneResponsable = solicitud.responsable && solicitud.responsable !== 'Sin asignar';
 
   return (
     <div>
@@ -142,21 +212,28 @@ export default function DetalleSolicitud() {
 
       <div className="detail-head">
         <div>
-          <div className="row wrap">
+          <div className="row wrap detail-etiquetas">
             <span className="code">{solicitud.codigo}</span>
             <Badge texto={estadoUi} />
             {solicitud.prioridad && <Badge texto={solicitud.prioridad} />}
           </div>
           <h1>{solicitud.titulo}</h1>
-          <p>Registrada el {solicitud.fecha || formatFechaVisual(solicitud.creadoEn)}</p>
+          <p className="detail-meta">
+            {[
+              `Registrada el ${(solicitud.fecha || formatFechaVisual(solicitud.creadoEn)).replace(',', '')}`,
+              nombreConVinculo(solicitud.solicitante, solicitud.vinculoSolicitante),
+              solicitud.ubicacion,
+            ].filter(Boolean).join(' · ')}
+          </p>
         </div>
-        {esMiSolicitud && (solicitud.estadoApi === 'ASIGNADA' || solicitud.estadoApi === 'EN_ATENCION') && (
-          <Button variant="primary" onClick={() => navigate(`/tecnico/atencion/${solicitud.codigo}`)}>
-            Ir a atención
+
+        {puedeReabrir && (
+          <Button variant="secondary" onClick={() => setModalReapertura(true)} disabled={reabriendo}>
+            {reabriendo ? 'Enviando…' : 'Solicitar reapertura'}
           </Button>
         )}
 
-        {/* Acción exclusiva para SUPERVISOR según el estado del ciclo */}
+        {/* Acción del rol según el estado del ciclo */}
         {isSupervisor && (() => {
           const e = solicitud.estadoApi ?? (
             solicitud.estado === 'Registrada'    ? 'REGISTRADA' :
@@ -175,38 +252,26 @@ export default function DetalleSolicitud() {
 
           if (e === 'RESUELTA' || solicitud.estado === 'Resuelta') {
             return (
-              <Button
-                variant="primary"
-                onClick={() => navigate(`/supervisor/solicitudes/${code}/cerrar`)}
-              >
-                Revisar y cerrar
+              <Button variant="primary" onClick={() => navigate(`/supervisor/solicitudes/${code}/cerrar`)}>
+                {solicitud.reaperturaPendiente ? 'Revisar reapertura' : 'Revisar y cerrar'}
               </Button>
             );
           }
 
           if ((e === 'REGISTRADA' || e === 'EN_EVALUACION') && sinResponsable) {
             return (
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <div className="detail-actions">
                 {estaClasificada ? (
                   <>
-                    <Button
-                      variant="primary"
-                      onClick={() => navigate(`/supervisor/solicitudes/${code}/asignar`)}
-                    >
+                    <Button variant="primary" onClick={() => navigate(`/supervisor/solicitudes/${code}/asignar`)}>
                       Asignar técnico
                     </Button>
-                    <Button
-                      variant="secondary"
-                      onClick={() => navigate(`/supervisor/solicitudes/${code}/clasificar`)}
-                    >
+                    <Button variant="secondary" onClick={() => navigate(`/supervisor/solicitudes/${code}/clasificar`)}>
                       Editar clasificación
                     </Button>
                   </>
                 ) : (
-                  <Button
-                    variant="primary"
-                    onClick={() => navigate(`/supervisor/solicitudes/${code}/clasificar`)}
-                  >
+                  <Button variant="primary" onClick={() => navigate(`/supervisor/solicitudes/${code}/clasificar`)}>
                     Clasificar solicitud
                   </Button>
                 )}
@@ -214,180 +279,175 @@ export default function DetalleSolicitud() {
             );
           }
 
+          // RF-016: con técnico en Asignada o En atención se puede cambiar de responsable
+          if (esReasignable(solicitud)) {
+            return (
+              <Button variant="secondary" onClick={() => navigate(`/supervisor/solicitudes/${code}/asignar`)}>
+                Reasignar técnico
+              </Button>
+            );
+          }
+
           return null;
         })()}
       </div>
 
+      {solicitud.tipoCierre === 'DUPLICADA' && (
+        <p className="aviso-neutro aviso-duplicada">
+          <Icon name="alert" size={16} />
+          {solicitud.solicitudPrincipalCodigo ? (
+            <span>
+              Cerrada por ser duplicada de{' '}
+              <Link to={`/solicitudes/${encodeURIComponent(solicitud.solicitudPrincipalCodigo)}`}>
+                {solicitud.solicitudPrincipalCodigo}
+              </Link>
+            </span>
+          ) : (
+            <span>Cerrada por ser duplicada de otra solicitud</span>
+          )}
+        </p>
+      )}
+
+      {isSolicitante && solicitud.reaperturaPendiente && (
+        <p className="aviso-neutro" role="status">
+          Reapertura solicitada. El supervisor la está revisando.
+        </p>
+      )}
+
+      <ConfirmModal
+        isOpen={modalReapertura}
+        title="¿Solicitar la reapertura?"
+        message="El caso volverá al supervisor, que revisará tu pedido y decidirá si se reabre para seguir atendiéndolo."
+        confirmText="Solicitar reapertura"
+        cancelText="Cancelar"
+        isDestructive={false}
+        onConfirm={handleReapertura}
+        onCancel={() => setModalReapertura(false)}
+      />
+
       <div className="detail-grid">
         <main className="detail-main">
-          {/* Datos principales */}
-          <section className="panel info-panel">
-            <h2>Datos principales</h2>
-            <div className="info-grid">
-              <div><small>Categoría</small><span>{solicitud.categoria || '—'}</span></div>
-              <div><small>Ubicación</small><span>{solicitud.ubicacion || '—'}</span></div>
-              <div><small>Estado</small><Badge texto={estadoUi} /></div>
-              {solicitud.prioridad && <div><small>Prioridad</small><Badge texto={solicitud.prioridad} /></div>}
-              {solicitud.area && <div><small>Área responsable</small><span>{solicitud.area}</span></div>}
-            </div>
+          <section className="panel info-panel descripcion-panel">
+            <h2>Descripción</h2>
             <div className="description">
-              <small>Descripción</small>
-              <p>{solicitud.descripcion}</p>
-              {solicitud.solucion && (
-                <div style={{ marginTop: '16px', paddingTop: '14px', borderTop: '1px solid var(--borde)' }}>
-                  <small>Solución registrada por el técnico</small>
-                  <p>{solicitud.solucion}</p>
-                </div>
-              )}
+              <p>{solicitud.descripcion || 'Sin descripción.'}</p>
             </div>
           </section>
 
-          {/* Historial de estados */}
-          <section className="panel timeline">
-            <h2>Historial de la solicitud</h2>
-            {errHist && <p className="muted-note" style={{ color: 'var(--peligro)' }}>{errHist}</p>}
-            {timelineItems.length === 0 && !errHist && (
-              <p className="muted-note">Aún no hay cambios de estado registrados.</p>
-            )}
-            {timelineItems.map((item, idx) => (
-              <div className="timeline-item" key={item.id ?? idx}>
-                <div className={`timeline-dot ${idx === 0 ? 'active' : ''}`}>
-                  {idx === 0 && <Icon name="check" size={12} />}
-                </div>
-                <div>
-                  {item.estadoDestino
-                    ? <strong>{item.estadoOrigen} → {item.estadoDestino}</strong>
-                    : <strong>{item.titulo}</strong>
-                  }
-                  <p>{item.observacion || item.descripcion || (item.cambiadoPor ? `por ${item.cambiadoPor}` : '')}</p>
-                  <small>{item.tiempo || item.cambiadoEn || ''}</small>
-                </div>
-              </div>
-            ))}
-          </section>
-
-          {/* Seguimientos / Comentarios */}
-          <section className="panel info-panel">
-            <h2>Comentarios</h2>
-            {errSeg && <p className="muted-note" style={{ color: 'var(--peligro)' }}>{errSeg}</p>}
-            {seguimientos.length === 0 && !errSeg ? (
-              <p className="muted-note">Aún no hay comentarios.</p>
-            ) : (
-              <div className="comments">
-                {seguimientos.map((c, i) => (
-                  <div className="comment" key={c.id ?? i}>
-                    <div className={`avatar small ${c.rol === 'Solicitante' ? '' : 'staff'}`.trim()}>
-                      {getInitials(c.nombre)}
-                    </div>
-                    <div>
-                      <div className="comment-head">
-                        <strong>{c.nombre}</strong>
-                        {c.rol && <span>{c.rol}</span>}
-                        <small>{c.tiempo}</small>
-                      </div>
-                      <p>{c.texto}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-            <form className="comment-form" onSubmit={handleSendComment}>
-              <textarea
-                aria-label="Escribir comentario"
-                placeholder="Escribe un comentario o actualización..."
-                value={nuevoComentario}
-                onChange={(e) => setNuevoComentario(e.target.value)}
-              />
-              <Button type="submit" icon="send" disabled={sendingComment || !nuevoComentario.trim()}>
-                {sendingComment ? 'Enviando…' : 'Comentar'}
-              </Button>
-            </form>
-          </section>
-
-          {/* Evidencias */}
           <section className="panel info-panel">
             <h2>Evidencias</h2>
-            {errEvi && <p className="muted-note" style={{ color: 'var(--peligro)' }}>{errEvi}</p>}
+            {errEvi && <ErrorState message={errEvi} onRetry={() => cargarAnidados(solicitud.id)} compact />}
             {evidencias.length === 0 && !errEvi ? (
-              <p className="muted-note">No se adjuntaron archivos a esta solicitud.</p>
+              <p className="sin-evidencias">
+                <Icon name="image" size={18} />
+                Sin evidencias
+              </p>
             ) : (
-              <div className="evidence-grid">
-                {evidencias.map((f, i) => (
-                  <div className="evidence" key={f.id ?? i}>
-                    <div className="evidence-thumb"><Icon name="image" size={26} /></div>
-                    <strong>{f.nombre || f.name}</strong>
-                    <small>{f.tamano || f.size}</small>
-                  </div>
-                ))}
-              </div>
+              <EvidenciasGaleria evidencias={evidencias} solicitud={solicitud} />
             )}
           </section>
+
+          {solicitud.solucion && (
+            <section className="panel info-panel">
+              <h2>Solución</h2>
+              <div className="description">
+                <p>{solicitud.solucion}</p>
+              </div>
+            </section>
+          )}
+
+          <ActividadSolicitud
+            eventos={eventos}
+            errores={[errHist, errSeg]}
+            onReintentar={() => cargarAnidados(solicitud.id)}
+          >
+            {/* CERRADA es terminal: ya no se comenta */}
+            {estadoApiDe(solicitud) !== 'CERRADA' && (
+              <FormularioActividad
+                valor={nuevoComentario}
+                onChange={setNuevoComentario}
+                onSubmit={handleSendComment}
+                enviando={sendingComment}
+                etiqueta="Escribir comentario"
+                placeholder="Escribe un comentario o actualización..."
+                boton={sendingComment ? 'Enviando…' : 'Comentar'}
+              />
+            )}
+          </ActividadSolicitud>
         </main>
 
-        <aside>
-          {/* Estado actual */}
+        <aside className="detail-side">
           <section className="panel status-panel">
-            <div className="card-label">ESTADO ACTUAL</div>
-            <Badge texto={estadoUi} />
-            <p style={{ marginTop: '8px' }}>{textosEstado[estadoUi] ?? ''}</p>
-            <div className="progress">
-              {[0, 1, 2, 3].map((n) => (
-                <span key={n} className={n <= Math.min(nivel, 3) ? 'done' : ''} />
+            <div className="card-label">ESTADO</div>
+            <p className="estado-texto">{textoEstado}</p>
+            <ol className="pasos" aria-label="Progreso de la solicitud">
+              {ESTADOS.map((nombre, n) => (
+                <li
+                  key={nombre}
+                  className={n < pasoActual ? 'done' : n === pasoActual ? 'current' : ''}
+                  aria-current={n === pasoActual ? 'step' : undefined}
+                >
+                  <span className="paso-barra" />
+                  <span className="paso-nombre">{nombre}</span>
+                </li>
               ))}
-            </div>
-            <div className="progress-labels">
-              <span>Registrada</span>
-              <span>Resuelta</span>
+            </ol>
+            <div className="info-grid info-grid-one">
+              <PlazoSolicitud solicitud={solicitud} />
             </div>
           </section>
 
-          {/* Responsable */}
           <section className="panel contact-panel">
-            <div className="card-label">RESPONSABLE ASIGNADO</div>
-            {solicitud.responsable && solicitud.responsable !== 'Sin asignar' ? (
-              <>
-                <div className="contact">
-                  <div className="avatar staff">{getInitials(solicitud.responsable)}</div>
-                  <div>
-                    <strong>{solicitud.responsable}</strong>
-                    <span>{solicitud.rolResponsable || 'Técnico'}</span>
-                  </div>
+            <div className="card-label">RESPONSABLE</div>
+            {tieneResponsable ? (
+              <div className="contact">
+                <div className="avatar staff">{getInitials(solicitud.responsable)}</div>
+                <div>
+                  <strong>{solicitud.responsable}</strong>
+                  <span>{solicitud.rolResponsable || 'Técnico'}</span>
                 </div>
-                <Button
-                  variant="secondary"
-                  full
-                  icon="send"
-                  onClick={() => document.querySelector('.comment-form textarea')?.focus()}
-                >
-                  Enviar comentario
-                </Button>
-              </>
+              </div>
             ) : (
               <p className="muted-note">Todavía no hay un responsable asignado.</p>
             )}
           </section>
 
-          {/* Otras solicitudes de este solicitante (duplicados) */}
-          {(isSupervisor || user?.rol === ROLES.ADMIN) && (
+          <section className="panel info-panel datos-panel">
+            <h2>Datos</h2>
+            <dl className="datos-lista">
+              <div><dt>Solicitante</dt><dd>{nombreConVinculo(solicitud.solicitante, solicitud.vinculoSolicitante) || '—'}</dd></div>
+              <div><dt>Categoría</dt><dd>{solicitud.categoria || '—'}</dd></div>
+              <div><dt>Área</dt><dd>{solicitud.area || '—'}</dd></div>
+              <div><dt>Prioridad</dt><dd>{solicitud.prioridad ? <Badge texto={solicitud.prioridad} /> : 'Sin clasificar'}</dd></div>
+              <div><dt>Ubicación</dt><dd>{solicitud.ubicacion || '—'}</dd></div>
+            </dl>
+          </section>
+
+          {(isSolicitante || isSupervisor || isAdmin) && (
+            <CalificacionServicio solicitud={solicitud} puedeCalificar={esDuenoSolicitud} />
+          )}
+
+          {esPersonal && (
             <SolicitudesSolicitantePanel
               solicitanteId={solicitud.solicitanteId}
               solicitanteNombre={solicitud.solicitante}
+              solicitanteVinculo={solicitud.vinculoSolicitante}
               excluirSolicitudId={solicitud.id ?? solicitud.codigo ?? id}
+              // Cualquier estado abierto (incluida Resuelta); solo decide el supervisor
+              onMarcarDuplicada={isSupervisor && estadoApiDe(solicitud) !== 'CERRADA' ? setPrincipal : undefined}
             />
           )}
         </aside>
       </div>
+
+      {principal && (
+        <ModalDuplicado
+          solicitud={solicitud}
+          principal={principal}
+          onCancelar={() => setPrincipal(null)}
+          onConfirmado={() => { setPrincipal(null); cargar(); }}
+        />
+      )}
     </div>
   );
-}
-
-function buildMockTimeline(solicitud, nivel) {
-  const steps = [
-    { titulo: 'Solicitud registrada',   descripcion: 'Registro inicial.', tiempo: solicitud.fecha },
-    { titulo: 'Responsable asignado',   descripcion: `Asignada a ${solicitud.responsable}.`, tiempo: solicitud.fecha },
-    { titulo: 'Solicitud en atención',  descripcion: 'Técnico inició labores.', tiempo: solicitud.fecha },
-    { titulo: 'Solicitud resuelta',     descripcion: 'Solución registrada.', tiempo: solicitud.fecha },
-    { titulo: 'Solicitud cerrada',      descripcion: 'Cerrada formalmente.', tiempo: solicitud.fecha },
-  ];
-  return steps.slice(0, nivel + 1).reverse();
 }

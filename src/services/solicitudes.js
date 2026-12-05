@@ -7,6 +7,8 @@ import {
   mapHistorialItem,
   mapAsignacion,
 } from './mappers.js';
+import { getPrioridadesCache } from './catalogos.js';
+import { avisarCambioSolicitudes } from './eventosSolicitudes.js';
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
 
@@ -21,20 +23,23 @@ const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
  */
 export async function getSolicitudes(params = {}) {
   const qs = buildQS(params);
-  const data = await apiGet(`/api/solicitudes${qs}`);
-  return (data ?? []).map(mapSolicitud);
+  const [data, catalogos] = await Promise.all([
+    apiGet(`/api/solicitudes${qs}`),
+    catalogosSolicitud(),
+  ]);
+  return (data ?? []).map((s) => mapSolicitud(s, catalogos));
 }
 
 /** GET /api/solicitudes/{id} */
 export async function getSolicitudById(id) {
   const data = await apiGet(`/api/solicitudes/${id}`);
-  return mapSolicitud(data);
+  return mapSolicitud(data, await catalogosSolicitud());
 }
 
 /** GET /api/solicitudes/codigo/{codigo} */
 export async function getSolicitudByCodigo(codigo) {
   const data = await apiGet(`/api/solicitudes/codigo/${encodeURIComponent(codigo)}`);
-  return mapSolicitud(data);
+  return mapSolicitud(data, await catalogosSolicitud());
 }
 
 /** Busca solicitud por ID numérico o por código (SIG-...) de forma defensiva */
@@ -100,25 +105,52 @@ export async function crearSolicitud(payload) {
     descripcion: payload.descripcion,
     ubicacion:   payload.ubicacion,
   });
-  return mapSolicitud(data);
+  return mapSolicitud(data, await catalogosSolicitud());
+}
+
+export const MAX_MOTIVO_DUPLICADO = 250;
+
+/**
+ * PUT /api/solicitudes/{id}/duplicado (ConfirmarDuplicadoRequest): confirma que la
+ * solicitud `id` duplica a la principal; queda CERRADA con tipoCierre DUPLICADA.
+ */
+export async function confirmarDuplicado(id, { solicitudPrincipalId, motivo = '' }) {
+  const texto = motivo.trim();
+  if (!texto) throw new Error('Escribe el motivo.');
+  if (texto.length > MAX_MOTIVO_DUPLICADO) {
+    throw new Error(`El motivo admite hasta ${MAX_MOTIVO_DUPLICADO} caracteres.`);
+  }
+  const body = { solicitudPrincipalId, motivo: texto };
+  if (USE_MOCKS) {
+    const { confirmarDuplicadoMock } = await import('../mocks/solicitudes.js');
+    const cerrada = confirmarDuplicadoMock(id, body);
+    avisarCambioSolicitudes();
+    return cerrada;
+  }
+  const data = await apiPut(`/api/solicitudes/${id}/duplicado`, body);
+  avisarCambioSolicitudes();
+  return mapSolicitud(data, await catalogosSolicitud());
 }
 
 /**
- * PUT /api/solicitudes/{id}/estado
- * Body: { estado, observacion?, solucion? }
+ * PUT /api/solicitudes/{id}/estado (CambiarEstadoRequest)
+ * Body: { estado, observacion?, solucion?, tipoCierre?, solicitudPrincipalId? }
  * El campo `estado` debe ser el enum del backend (ej. "EN_ATENCION").
  */
 export async function cambiarEstado(id, estadoApi, opciones = {}) {
   const body = { estado: estadoApi };
   if (opciones.observacion) body.observacion = opciones.observacion;
   if (opciones.solucion)    body.solucion    = opciones.solucion;
+  if (opciones.tipoCierre)  body.tipoCierre  = opciones.tipoCierre;
+  if (opciones.solicitudPrincipalId != null) body.solicitudPrincipalId = opciones.solicitudPrincipalId;
   const data = await apiPut(`/api/solicitudes/${id}/estado`, body);
-  return mapSolicitud(data);
+  return mapSolicitud(data, await catalogosSolicitud());
 }
 
 /**
  * PUT /api/solicitudes/{id}/clasificacion
- * Body: { categoriaId, prioridadId, areaId, fechaLimite? }
+ * Body (ClasificarSolicitudRequest): solo { categoriaId, prioridadId, areaId }.
+ * El límite de resolución lo calcula el backend y llega en la respuesta (limiteResolucion).
  */
 export async function clasificarSolicitud(id, payload) {
   const body = {
@@ -126,9 +158,8 @@ export async function clasificarSolicitud(id, payload) {
     prioridadId:  payload.prioridadId,
     areaId:       payload.areaId,
   };
-  if (payload.fechaLimite) body.fechaLimite = payload.fechaLimite;
   const data = await apiPut(`/api/solicitudes/${id}/clasificacion`, body);
-  return mapSolicitud(data);
+  return mapSolicitud(data, await catalogosSolicitud());
 }
 
 // ---------------------------------------------------------------------------
@@ -218,6 +249,11 @@ export async function asignarTecnico(solicitudId, tecnicoId) {
 // ---------------------------------------------------------------------------
 // Helpers internos
 // ---------------------------------------------------------------------------
+
+/** Catálogos que necesita mapSolicitud (prioridades, para el código de prioridad). */
+async function catalogosSolicitud() {
+  return { prioridades: await getPrioridadesCache() };
+}
 
 function buildQS(params) {
   const entries = Object.entries(params).filter(

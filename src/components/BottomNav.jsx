@@ -1,7 +1,12 @@
 import { NavLink } from 'react-router-dom';
 import Icon from './Icon';
 
-export default function BottomNav({ items = [], logout }) {
+/**
+ * Barra inferior (solo móvil): secciones principales del rol.
+ * Cerrar sesión no va aquí: está en el drawer y en el bloque de usuario del sidebar.
+ * Su altura es fija (--bottom-nav-altura) para que .content reserve exactamente ese espacio.
+ */
+export default function BottomNav({ items = [] }) {
   return (
     <nav className="bottom-nav" aria-label="Navegación móvil">
       {items.map((item) => (
@@ -15,10 +20,6 @@ export default function BottomNav({ items = [], logout }) {
           <span>{item.short || item.label}</span>
         </NavLink>
       ))}
-      <button type="button" onClick={logout} aria-label="Cerrar sesión">
-        <Icon name="logout" size={20} />
-        <span>Salir</span>
-      </button>
     </nav>
   );
 }

@@ -1,6 +1,7 @@
-import { VIGENCIA } from './constants';
-
-const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
+/**
+ * vigencia.js — Utilidades de fecha para plazos (hora de Lima). El cálculo de plazos y
+ * de vencimiento está en utils/plazoSolicitud.js (limiteRevision / limiteResolucion).
+ */
 
 const MESES = ['ene','feb','mar','abr','may','jun','jul','ago','set','oct','nov','dic'];
 
@@ -19,35 +20,80 @@ export function obtenerFechaRegistro(solicitud) {
   return null;
 }
 
+/** true si la solicitud ya está resuelta o cerrada (el plazo deja de correr). */
+export function esFinalizada(solicitud) {
+  if (!solicitud) return false;
+  const e = solicitud.estadoApi ?? solicitud.estado;
+  return e === 'RESUELTA' || e === 'Resuelta' || e === 'CERRADA' || e === 'Cerrada';
+}
+
+export const ZONA_LIMA = 'America/Lima';
+
+const FORMATO_FECHA_HORA_LIMA = new Intl.DateTimeFormat('es-PE', {
+  timeZone: ZONA_LIMA,
+  dateStyle: 'medium',
+  timeStyle: 'short',
+});
+
+// en-CA da "YYYY-MM-DD": sirve para obtener el día de calendario en Lima
+const FORMATO_DIA_LIMA = new Intl.DateTimeFormat('en-CA', {
+  timeZone: ZONA_LIMA,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+/** Fecha y hora en America/Lima (ej. "15 nov. 2026, 6:59 p. m."); '' si es inválida. */
+export function formatearFechaHoraLima(date) {
+  if (!(date instanceof Date) || isNaN(date.getTime())) return '';
+  return FORMATO_FECHA_HORA_LIMA.format(date);
+}
+
+/** Día de calendario en Lima, como número de días desde la época. */
+function diaLima(date) {
+  const [y, m, d] = FORMATO_DIA_LIMA.format(date).split('-').map(Number);
+  return Date.UTC(y, m - 1, d) / 86400000;
+}
+
+/** Días de calendario (en Lima) entre dos fechas: b - a. */
+function diasCalendario(a, b) {
+  return Math.round(diaLima(b) - diaLima(a));
+}
+
+const MS_HORA = 3600000;
+
 /**
- * Calcula la fecha límite de atención.
- * SOLO usado en modo mocks: en modo real, el backend no devuelve fechaLimite
- * en SolicitudResponse (ver diagnóstico §4.1).
+ * Tiempo restante hasta una fecha límite vigente:
+ * "Vence en N días" (24 h o más, días de calendario en Lima) o "Vence en X h".
  */
-export function calcularFechaLimite(solicitud) {
-  if (!USE_MOCKS || !solicitud) return null;
-  const fechaReg = obtenerFechaRegistro(solicitud);
-  if (!fechaReg) return null;
-  const plazoDias = VIGENCIA.plazoDiasPorPrioridad[solicitud.prioridad] ?? VIGENCIA.plazoDiasSinPrioridad;
-  const limite = new Date(fechaReg.getTime());
-  limite.setDate(limite.getDate() + plazoDias);
-  return limite;
+export function textoRestante(fecha, ahora) {
+  const ref = ahora instanceof Date ? ahora : new Date();
+  const restanteMs = fecha.getTime() - ref.getTime();
+  if (restanteMs < 24 * MS_HORA) {
+    const horas = Math.floor(restanteMs / MS_HORA);
+    return horas < 1 ? 'Vence en menos de 1 h' : `Vence en ${horas} h`;
+  }
+  const dias = Math.max(1, diasCalendario(ref, fecha));
+  return dias === 1 ? 'Vence en 1 día' : `Vence en ${dias} días`;
+}
+
+/** Formatea una fecha como "YYYY-MM-DD" en hora local (para <input type="date">). */
+export function aFechaInput(date) {
+  if (!(date instanceof Date) || isNaN(date.getTime())) return '';
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
 
 /**
- * Determina si una solicitud está vencida.
- * En modo real siempre devuelve false (el KPI de vencidas viene del dashboard).
- * En modo mocks calcula localmente.
+ * Convierte el valor de un <input type="date"> ("YYYY-MM-DD") al final de ese
+ * día en hora local, expresado en ISO (UTC). Devuelve null si es inválido.
  */
-export function esVencida(solicitud, ahora) {
-  if (!USE_MOCKS) return false;   // En modo real no calculamos vencidas localmente
-  if (!solicitud) return false;
-  const e = solicitud.estadoApi ?? solicitud.estado;
-  if (e === 'RESUELTA' || e === 'Resuelta' || e === 'CERRADA' || e === 'Cerrada') return false;
-  const limite = calcularFechaLimite(solicitud);
-  if (!limite) return false;
-  const ref = ahora instanceof Date ? ahora : new Date();
-  return ref.getTime() > limite.getTime();
+export function fechaInputAIso(valor) {
+  if (!valor) return null;
+  const d = new Date(`${valor}T23:59:59`);
+  return isNaN(d.getTime()) ? null : d.toISOString();
 }
 
 /** Formatea una fecha para display visual (ej. "18 oct, 2026") */

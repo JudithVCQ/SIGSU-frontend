@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { getSolicitudesMock, SOLICITUDES_MOCK } from '../mocks/solicitudes';
 import {
@@ -8,13 +8,27 @@ import {
   cambiarEstado,
 } from '../services/solicitudes.js';
 import { getTecnicos } from '../services/usuarios.js';
+import { etiquetaEstado } from '../services/mappers.js';
+import { getAreas } from '../services/catalogos.js';
 import { getDashboard } from '../services/dashboard.js';
 import { getErrorMessage } from '../services/apiClient.js';
+import { mensajeBackend } from './mensajeBackend';
+import { faltaAvanzarA } from '../utils/cambioEstado';
+import { estadoApiDe } from '../routes/vistasRapidas';
+import { avisarCambioSolicitudes } from '../services/eventosSolicitudes.js';
 import PageHead from '../components/PageHead';
 import Button from '../components/Button';
 import Badge from '../components/Badge';
+import { tarjetaClicable } from '../components/tarjetaClicable';
+import AccionesFila from '../components/AccionesFila';
 import Icon from '../components/Icon';
+import Pagination, { usePaginacion } from '../components/Pagination';
+import { SkeletonFilas, SkeletonDetalle } from '../components/Skeleton';
+import EmptyState from '../components/EmptyState';
+import ErrorState from '../components/ErrorState';
 import ConfirmModal from '../components/ConfirmModal';
+import { useToast } from '../components/Toast';
+import { esReasignable, esResponsableActual } from '../utils/reasignacion';
 import './solicitudes.css';
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
@@ -35,13 +49,30 @@ export default function AsignarTecnico() {
   const [loadingTecnicos, setLoadingTecnicos] = useState(false);
   const [submitting,      setSubmitting]      = useState(false);
   const [errGeneral,      setErrGeneral]      = useState('');
+  const [errCarga,        setErrCarga]        = useState('');
   const [modalOpen,       setModalOpen]       = useState(false);
   const [successInfo,     setSuccessInfo]     = useState(null);
+  // Reasignación (RF-016): se decide al cargar, para que no cambie tras asignar por primera vez
+  const [reasignacion,    setReasignacion]    = useState(false);
+  const toast = useToast();
+  const enCurso = useRef(false);
+  // Guarda el resultado y avisa: éxito (se cierra solo) o, si el estado no cambió, error
+  const mostrarResultado = (info) => {
+    setSuccessInfo(info);
+    avisarCambioSolicitudes(); // los contadores del menú se recargan
+    if (info.aviso) toast.error(info.aviso);
+    else toast.success(info.message);
+  };
+  // Técnicos de otras áreas: se cargan a pedido si el área no tiene técnicos
+  const [otrasAreas,      setOtrasAreas]      = useState(false);
+  const [areasMap,        setAreasMap]        = useState({}); // { [areaId]: nombre }
+  const [errOtrasAreas,   setErrOtrasAreas]   = useState('');
 
   // Cargar datos según si hay :id o si es bandeja general /supervisor/asignacion
-  useEffect(() => {
+  const cargar = useCallback(() => {
     setLoading(true);
     setErrGeneral('');
+    setErrCarga('');
     setSuccessInfo(null);
     setSelectedTecnicoId('');
 
@@ -49,7 +80,8 @@ export default function AsignarTecnico() {
       if (id) {
         const s = getSolicitudesMock().find((x) => x.codigo === id || String(x.id) === String(id));
         setSolicitud(s || null);
-        if (!s) setErrGeneral('No se encontró la solicitud.');
+        setReasignacion(esReasignable(s));
+        if (!s) setErrCarga('No encontramos la solicitud que buscas.');
       } else {
         const unassigned = getSolicitudesMock().filter(
           (x) => !x.responsable || x.responsable === 'Sin asignar'
@@ -65,9 +97,10 @@ export default function AsignarTecnico() {
       getSolicitudAny(id)
         .then((sol) => {
           setSolicitud(sol);
+          setReasignacion(esReasignable(sol));
         })
-        .catch((err) => {
-          setErrGeneral(getErrorMessage(err, 'No se pudo cargar la solicitud.'));
+        .catch(() => {
+          setErrCarga('No pudimos cargar la solicitud. Revisa tu conexión e inténtalo de nuevo.');
         })
         .finally(() => setLoading(false));
     } else {
@@ -76,20 +109,25 @@ export default function AsignarTecnico() {
         .then((list) => {
           setSinAsignarList(list);
         })
-        .catch((err) => {
-          setErrGeneral(getErrorMessage(err, 'No se pudieron cargar las solicitudes sin asignar.'));
+        .catch(() => {
+          setErrCarga('No pudimos cargar las solicitudes sin asignar. Revisa tu conexión e inténtalo de nuevo.');
         })
         .finally(() => setLoading(false));
     }
   }, [id]);
 
+  useEffect(() => { cargar(); }, [cargar]);
+
   // Cargar técnicos y cargas cuando se tenga una solicitud seleccionada
   useEffect(() => {
     if (!solicitud) return;
+    setOtrasAreas(false);
+    setErrOtrasAreas('');
 
-    // Regla RN-004: Debe tener área y categoría antes de buscar técnicos
+    // Regla RN-004: Debe tener área y categoría antes de buscar técnicos.
+    // Una reasignación ya pasó por ahí: sin área conocida, se listan todos los técnicos.
     const faltaClasificacion = !solicitud.areaId || !solicitud.categoriaId;
-    if (faltaClasificacion) {
+    if (faltaClasificacion && !esReasignable(solicitud)) {
       setTecnicos([]);
       return;
     }
@@ -133,27 +171,106 @@ export default function AsignarTecnico() {
       .finally(() => setLoadingTecnicos(false));
   }, [solicitud]);
 
+  // Sin técnicos en el área: carga todos los técnicos activos (sin areaId) con su área
+  const verTecnicosOtrasAreas = async () => {
+    setLoadingTecnicos(true);
+    setErrOtrasAreas('');
+    setSelectedTecnicoId('');
+    try {
+      let todos;
+      let areas;
+      if (USE_MOCKS) {
+        todos = [
+          { id: 101, nombre: 'Diego Morales', correo: 'diego.morales@universidad.edu', areaId: 1, activo: true },
+          { id: 102, nombre: 'Laura Díaz',    correo: 'laura.diaz@universidad.edu',    areaId: 2, activo: true },
+          { id: 103, nombre: 'Carlos Peña',   correo: 'carlos.pena@universidad.edu',   areaId: 2, activo: true },
+        ];
+        areas = [
+          { id: 1, nombre: 'Tecnologías de la Información' },
+          { id: 2, nombre: 'Servicios Generales y Mantenimiento' },
+        ];
+      } else {
+        // El catálogo de áreas solo sirve para mostrar el nombre: si falla, no bloquea
+        [todos, areas] = await Promise.all([getTecnicos(), getAreas().catch(() => [])]);
+      }
+      setAreasMap(Object.fromEntries((areas || []).map((a) => [String(a.id), a.nombre])));
+      setTecnicos((todos || []).filter((t) => t.activo !== false));
+      setOtrasAreas(true);
+    } catch (err) {
+      setErrOtrasAreas(`No pudimos cargar los técnicos de otras áreas: ${getErrorMessage(err)}`);
+    } finally {
+      setLoadingTecnicos(false);
+    }
+  };
+
+  const nombreArea = (areaId) =>
+    (areaId != null && areasMap[String(areaId)]) || 'Sin área asignada';
+
   // Manejo de confirmación de asignación
   const handleConfirmAsignar = async () => {
     setModalOpen(false);
     if (!selectedTecnicoId || !solicitud) return;
+    // Una sola asignación a la vez (un doble clic no repite las llamadas)
+    if (enCurso.current) return;
+    enCurso.current = true;
+    try {
+      await asignarOReasignar();
+    } finally {
+      enCurso.current = false;
+    }
+  };
 
+  const asignarOReasignar = async () => {
     const tecnicoObj = tecnicos.find((t) => String(t.id) === String(selectedTecnicoId));
     setSubmitting(true);
     setErrGeneral('');
+
+    // RF-016: reasignar solo cambia el responsable; el estado y los plazos no cambian,
+    // así que aquí nunca se llama a PUT /estado
+    if (reasignacion) {
+      const nombre = tecnicoObj?.nombre || 'el técnico seleccionado';
+      const message = `Técnico reasignado. Ahora el responsable es ${nombre}.`;
+      if (USE_MOCKS) {
+        const target = SOLICITUDES_MOCK.find((s) => s.codigo === (solicitud.codigo || id));
+        const cambio = { responsable: tecnicoObj?.nombre, responsableId: tecnicoObj?.id ?? null };
+        if (target) Object.assign(target, cambio);
+        setSolicitud((prev) => ({ ...prev, ...cambio }));
+        mostrarResultado({ message, estado: solicitud.estado, tecnicoNombre: tecnicoObj?.nombre });
+        setSubmitting(false);
+        return;
+      }
+      try {
+        await asignarTecnico(solicitud.id, Number(selectedTecnicoId));
+        // Se vuelve a pedir la solicitud para mostrar el responsable y el estado reales
+        const actual = await getSolicitudAny(solicitud.id).catch(() => null);
+        if (actual) setSolicitud(actual);
+        mostrarResultado({
+          message,
+          estado: actual?.estado ?? solicitud.estado,
+          tecnicoNombre: actual?.responsable && actual.responsable !== 'Sin asignar' ? actual.responsable : tecnicoObj?.nombre,
+        });
+      } catch (err) {
+        setErrGeneral(mensajeBackend(err, 'No se pudo reasignar el técnico.'));
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
 
     if (USE_MOCKS) {
       const target = SOLICITUDES_MOCK.find((s) => s.codigo === (solicitud.codigo || id));
       if (target) {
         target.responsable = tecnicoObj?.nombre || 'Técnico asignado';
+        target.responsableId = tecnicoObj?.id ?? null;
         target.estado = 'Asignada';
+        target.estadoApi = 'ASIGNADA';
       }
       setSolicitud((prev) => ({
         ...prev,
         responsable: tecnicoObj?.nombre || 'Técnico asignado',
         estado: 'Asignada',
       }));
-      setSuccessInfo({
+      mostrarResultado({
         message: `Solicitud asignada exitosamente a ${tecnicoObj?.nombre || 'el técnico seleccionado'}.`,
         estado: 'Asignada',
         tecnicoNombre: tecnicoObj?.nombre,
@@ -166,28 +283,34 @@ export default function AsignarTecnico() {
       // 1. Invocar POST /api/solicitudes/{solicitudId}/asignaciones {tecnicoId}
       await asignarTecnico(solicitud.id, Number(selectedTecnicoId));
 
-      // 2. Volver a pedir la solicitud para verificar el estado devuelto
-      const updated = await getSolicitudAny(solicitud.id);
-      let estadoFinal = updated?.estado || 'Asignada';
-      let autoAdvanced = updated?.estadoApi === 'ASIGNADA';
+      // 2. Volver a pedir la solicitud para conocer el estado real
+      let actual = null;
+      let aviso = '';
+      try {
+        actual = await getSolicitudAny(solicitud.id);
+      } catch (errGet) {
+        aviso = `Técnico asignado, pero no se pudo consultar el estado actual: ${mensajeBackend(errGet)}`;
+      }
 
-      // 3. Si el estado NO avanzó solo a ASIGNADA, intentar PUT /estado
-      if (!autoAdvanced && updated?.estadoApi !== 'ASIGNADA') {
+      // 3. Solo si sigue antes de ASIGNADA, intentar PUT /estado (si ya está en ASIGNADA o
+      //    más adelante no se llama: duplicaría la entrada del historial). Si falla, se
+      //    informa el error del backend y se muestra el estado REAL (nunca "Asignada" por defecto).
+      if (actual && faltaAvanzarA(estadoApiDe(actual), 'ASIGNADA')) {
         try {
-          const transitioned = await cambiarEstado(solicitud.id, 'ASIGNADA', {
+          actual = await cambiarEstado(solicitud.id, 'ASIGNADA', {
             observacion: `Técnico asignado: ${tecnicoObj?.nombre || selectedTecnicoId}`,
           });
-          estadoFinal = transitioned?.estado || 'Asignada';
-        } catch {
-          // Si el backend no permite transición manual, conservar el estado actual
+        } catch (errEstado) {
+          aviso = `Técnico asignado, pero no se pudo actualizar el estado: ${mensajeBackend(errEstado)}`;
         }
       }
 
-      setSolicitud(updated);
-      setSuccessInfo({
+      if (actual) setSolicitud(actual);
+      mostrarResultado({
         message: `Técnico asignado con éxito a la solicitud ${solicitud.codigo}.`,
-        estado: estadoFinal,
+        estado: actual?.estado ?? 'Desconocido',
         tecnicoNombre: tecnicoObj?.nombre || 'Técnico',
+        aviso,
       });
     } catch (err) {
       setErrGeneral(getErrorMessage(err, 'No se pudo completar la asignación del técnico.'));
@@ -196,7 +319,16 @@ export default function AsignarTecnico() {
     }
   };
 
-  const selectedTecnico = tecnicos.find((t) => String(t.id) === String(selectedTecnicoId));
+  // Al reasignar solo se excluye al responsable actual, por id (no por nombre ni por área),
+  // tanto en la lista del área como en la de todas las áreas. Los mocks no traen
+  // responsableId: allí se reconoce por nombre.
+  const esActual = (t) => esResponsableActual(solicitud, t)
+    || (USE_MOCKS && solicitud?.responsableId == null && t.nombre === solicitud?.responsable);
+  const opcionesTecnicos = reasignacion ? tecnicos.filter((t) => !esActual(t)) : tecnicos;
+  const selectedTecnico = opcionesTecnicos.find((t) => String(t.id) === String(selectedTecnicoId));
+
+  // Paginación de la bandeja de solicitudes sin asignar (10 por página)
+  const { pagina, setPagina, items: sinAsignarPagina } = usePaginacion(sinAsignarList);
 
   // RENDER 1: Vista general /supervisor/asignacion (sin :id)
   if (!id) {
@@ -223,31 +355,42 @@ export default function AsignarTecnico() {
           </div>
 
           {loading ? (
-            <p className="muted-note">Cargando solicitudes sin asignar…</p>
+            <SkeletonFilas filas={5} columnas={6} />
+          ) : errCarga ? (
+            <ErrorState message={errCarga} onRetry={cargar} />
           ) : sinAsignarList.length === 0 ? (
-            <div className="empty">
-              <Icon name="check" size={28} />
-              <strong>No hay solicitudes pendientes de asignación</strong>
-              <p>Todas las solicitudes activas ya cuentan con un técnico responsable.</p>
-              <Button variant="secondary" onClick={() => navigate('/supervisor/solicitudes')}>
-                Ir a todas las solicitudes
-              </Button>
-            </div>
+            <EmptyState
+              icon="check"
+              title="No hay solicitudes pendientes de asignación"
+              text="Todas las solicitudes activas ya cuentan con un técnico responsable."
+              action={
+                <Button variant="secondary" onClick={() => navigate('/supervisor/solicitudes')}>
+                  Ir a todas las solicitudes
+                </Button>
+              }
+            />
           ) : (
-            <div className="desktop-table">
+            <>
+            <div className="tabla-encabezado">
+              <div className="results-label">
+                {sinAsignarList.length} {sinAsignarList.length === 1 ? 'solicitud' : 'solicitudes'} por asignar
+              </div>
+              <Pagination pagina={pagina} total={sinAsignarList.length} onChange={setPagina} posicion="arriba" />
+            </div>
+            <div className="desktop-table" role="region" tabIndex={0} aria-label="Tabla de solicitudes por asignar">
               <table className="req-table">
                 <thead>
                   <tr>
                     <th>Solicitud</th>
-                    <th>Categoría</th>
-                    <th>Área</th>
+                    <th className="col-secundaria">Categoría</th>
+                    <th className="col-secundaria">Área</th>
                     <th>Prioridad</th>
                     <th>Estado</th>
                     <th style={{ textAlign: 'right' }}>Acción</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {sinAsignarList.map((r) => {
+                  {sinAsignarPagina.map((r) => {
                     const faltaClasificar = !r.areaId || !r.categoriaId;
                     return (
                       <tr key={r.codigo || r.id}>
@@ -257,26 +400,19 @@ export default function AsignarTecnico() {
                             <span>{r.titulo}</span>
                           </div>
                         </td>
-                        <td>{r.categoria || <small className="muted-note">Sin categoría</small>}</td>
-                        <td>{r.area || <small className="muted-note">Sin área</small>}</td>
+                        <td className="col-secundaria">{r.categoria || <small className="muted-note">Sin categoría</small>}</td>
+                        <td className="col-secundaria">{r.area || <small className="muted-note">Sin área</small>}</td>
                         <td>{r.prioridad ? <Badge texto={r.prioridad} /> : '—'}</td>
                         <td><Badge texto={r.estado} /></td>
                         <td className="act">
-                          {faltaClasificar ? (
-                            <Button
-                              variant="secondary"
-                              onClick={() => navigate(`/supervisor/solicitudes/${r.codigo || r.id}/clasificar`)}
-                            >
-                              Clasificar primero
-                            </Button>
-                          ) : (
-                            <Button
-                              variant="primary"
-                              onClick={() => navigate(`/supervisor/solicitudes/${r.codigo || r.id}/asignar`)}
-                            >
-                              Asignar técnico
-                            </Button>
-                          )}
+                          <AccionesFila
+                            codigo={r.codigo || r.id}
+                            principal={{
+                              label: faltaClasificar ? 'Clasificar primero' : 'Asignar técnico',
+                              onClick: () => navigate(`/supervisor/solicitudes/${r.codigo || r.id}/${faltaClasificar ? 'clasificar' : 'asignar'}`),
+                            }}
+                            onVer={() => navigate(`/solicitudes/${r.codigo || r.id}`)}
+                          />
                         </td>
                       </tr>
                     );
@@ -284,6 +420,35 @@ export default function AsignarTecnico() {
                 </tbody>
               </table>
             </div>
+
+            <div className="mobile-cards">
+              {sinAsignarPagina.map((r) => {
+                const faltaClasificar = !r.areaId || !r.categoriaId;
+                const destino = `/supervisor/solicitudes/${r.codigo || r.id}/${faltaClasificar ? 'clasificar' : 'asignar'}`;
+                return (
+                  <article
+                    className="request-card request-card-clicable"
+                    key={r.codigo || r.id}
+                    {...tarjetaClicable(() => navigate(destino))}
+                  >
+                    <div className="request-card-head">
+                      <div><strong>{r.codigo}</strong></div>
+                      <Badge texto={r.estado} />
+                    </div>
+                    <h3>{r.titulo}</h3>
+                    <div className="request-meta">
+                      <div><small>Categoría</small><span>{r.categoria || 'Sin categoría'}</span></div>
+                      <div><small>Prioridad</small>{r.prioridad ? <Badge texto={r.prioridad} /> : <span>—</span>}</div>
+                    </div>
+                    <Button variant={faltaClasificar ? 'secondary' : 'primary'} full onClick={() => navigate(destino)}>
+                      {faltaClasificar ? 'Clasificar primero' : 'Asignar técnico'}
+                    </Button>
+                  </article>
+                );
+              })}
+            </div>
+            <Pagination pagina={pagina} total={sinAsignarList.length} onChange={setPagina} posicion="abajo" />
+            </>
           )}
         </section>
       </div>
@@ -294,24 +459,25 @@ export default function AsignarTecnico() {
   if (loading) {
     return (
       <div className="narrow-page">
-        <p className="muted-note">Cargando datos de la solicitud y técnicos…</p>
+        <SkeletonDetalle />
       </div>
     );
   }
 
-  if (errGeneral && !solicitud) {
+  if (errCarga && !solicitud) {
     return (
       <div className="narrow-page">
-        <div className="message error" role="alert">
-          <Icon name="alert" />
-          <div><strong>{errGeneral}</strong></div>
-        </div>
-        <Button onClick={() => navigate('/supervisor/solicitudes')}>Volver a solicitudes</Button>
+        <ErrorState message={errCarga} onRetry={cargar} />
+        <Button variant="secondary" onClick={() => navigate('/supervisor/solicitudes')}>Volver a solicitudes</Button>
       </div>
     );
   }
 
-  const faltaClasificacion = !solicitud?.areaId || !solicitud?.categoriaId;
+  // Una reasignación ya está clasificada: no se bloquea por RN-004
+  const faltaClasificacion = !reasignacion && (!solicitud?.areaId || !solicitud?.categoriaId);
+  const responsableActual = solicitud?.responsable && solicitud.responsable !== 'Sin asignar'
+    ? solicitud.responsable
+    : 'el responsable actual';
 
   return (
     <div className="narrow-page">
@@ -324,25 +490,22 @@ export default function AsignarTecnico() {
       </button>
 
       <PageHead
-        title="Asignar técnico responsable"
-        text="Deriva la orden de trabajo al personal técnico idóneo para su atención."
+        title={reasignacion ? 'Reasignar técnico' : 'Asignar técnico responsable'}
+        text={reasignacion
+          ? 'Elige al nuevo técnico responsable. El estado y los plazos de la solicitud no cambian.'
+          : 'Deriva la orden de trabajo al personal técnico idóneo para su atención.'}
       />
 
       {/* Resumen de la solicitud */}
-      <section className="panel info-panel" style={{ marginBottom: '24px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '8px' }}>
-          <div>
-            <span className="code" style={{ marginRight: '8px' }}>{solicitud?.codigo}</span>
-            <Badge texto={solicitud?.estado} />
-            {solicitud?.prioridad && <Badge texto={solicitud?.prioridad} />}
-          </div>
-          <small className="muted-note">
-            Área: <strong>{solicitud?.area || 'No asignada'}</strong>
-          </small>
+      <section className="panel info-panel resumen-solicitud" style={{ marginBottom: '24px' }}>
+        <div className="row wrap">
+          <span className="code">{solicitud?.codigo}</span>
+          <Badge texto={solicitud?.estado} />
+          {solicitud?.prioridad && <Badge texto={solicitud?.prioridad} />}
         </div>
 
-        <h2 style={{ marginTop: '12px', fontSize: '18px' }}>{solicitud?.titulo}</h2>
-        <div className="info-grid" style={{ marginTop: '12px' }}>
+        <h2>{solicitud?.titulo}</h2>
+        <div className="info-grid">
           <div><small>Categoría</small><span>{solicitud?.categoria || '—'}</span></div>
           <div><small>Área técnica</small><span>{solicitud?.area || '—'}</span></div>
           <div><small>Ubicación</small><span>{solicitud?.ubicacion || '—'}</span></div>
@@ -354,29 +517,33 @@ export default function AsignarTecnico() {
       {errGeneral && (
         <div className="message error" role="alert" style={{ marginBottom: '20px' }}>
           <Icon name="alert" />
-          <div><strong>Error en la asignación</strong><p>{errGeneral}</p></div>
+          <div><strong>{reasignacion ? 'Error en la reasignación' : 'Error en la asignación'}</strong><p>{errGeneral}</p></div>
         </div>
       )}
 
-      {/* Pantalla de Éxito */}
+      {/* Resultado tras asignar: el aviso va en un toast; aquí quedan el estado y los siguientes pasos */}
       {successInfo && (
-        <div className="message success" role="status" style={{ marginBottom: '20px' }}>
-          <Icon name="check" />
-          <div style={{ flex: 1 }}>
-            <strong>{successInfo.message}</strong>
-            <p style={{ margin: '4px 0 0 0' }}>
-              Estado actual: <strong>{successInfo.estado}</strong> · Responsable: <strong>{successInfo.tecnicoNombre}</strong>
+        <section className="panel" style={{ padding: '20px', marginBottom: '20px' }}>
+          <div>
+            <p style={{ margin: 0 }}>
+              Estado actual: <strong>{etiquetaEstado(successInfo.estado)}</strong> · Responsable: <strong>{successInfo.tecnicoNombre}</strong>
             </p>
-            <div style={{ marginTop: '12px', display: 'flex', gap: '10px' }}>
+            <div style={{ marginTop: '12px', display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
               <Button onClick={() => navigate(`/solicitudes/${solicitud?.codigo}`)}>
                 Ver detalle de solicitud
               </Button>
-              <Button variant="secondary" onClick={() => navigate('/supervisor/asignacion')}>
-                Ir a pendientes de asignación
-              </Button>
+              {reasignacion ? (
+                <Button variant="secondary" onClick={() => navigate('/supervisor/solicitudes')}>
+                  Ir a solicitudes
+                </Button>
+              ) : (
+                <Button variant="secondary" onClick={() => navigate('/supervisor/asignacion')}>
+                  Ir a pendientes de asignación
+                </Button>
+              )}
             </div>
           </div>
-        </div>
+        </section>
       )}
 
       {/* BLOQUEO POR REGLA RN-004: Falta clasificar */}
@@ -384,7 +551,7 @@ export default function AsignarTecnico() {
         <div className="message error" role="alert" style={{ padding: '20px' }}>
           <Icon name="alert" size={24} />
           <div>
-            <strong style={{ fontSize: '15px' }}>Asignación bloqueada (Regla de negocio RN-004)</strong>
+            <strong style={{ fontSize: '15px' }}>Asignación bloqueada</strong>
             <p style={{ margin: '6px 0 16px 0', lineHeight: 1.5 }}>
               Para poder asignar un técnico, la solicitud debe contar previamente con una <strong>categoría</strong> y un <strong>área responsable</strong> definidas.
             </p>
@@ -403,24 +570,51 @@ export default function AsignarTecnico() {
         <section className="panel" style={{ padding: '24px' }}>
           <div className="panel-head" style={{ marginBottom: '16px' }}>
             <div>
-              <h2 style={{ fontSize: '16px', margin: 0 }}>Técnicos disponibles en {solicitud.area}</h2>
+              <h2 style={{ fontSize: '16px', margin: 0 }}>
+                {otrasAreas || !solicitud.area
+                  ? 'Técnicos activos de todas las áreas'
+                  : `Técnicos disponibles en ${solicitud.area}`}
+              </h2>
               <p style={{ fontSize: '12px', color: 'var(--muted)', margin: '4px 0 0 0' }}>
-                Selecciona al técnico que asumirá la orden de trabajo.
+                {otrasAreas
+                  ? `El área de la solicitud (${solicitud.area}) no tiene técnicos activos. Se indica el área de cada técnico.`
+                  : reasignacion
+                    ? `Se excluye a ${responsableActual}, que es el responsable actual.`
+                    : 'Selecciona al técnico que asumirá la orden de trabajo.'}
               </p>
             </div>
           </div>
 
+          {errOtrasAreas && (
+            <div className="message error" role="alert" style={{ marginBottom: '12px' }}>
+              <Icon name="alert" />
+              <div><p style={{ margin: 0 }}>{errOtrasAreas}</p></div>
+            </div>
+          )}
+
           {loadingTecnicos ? (
-            <p className="muted-note">Cargando personal técnico y disponibilidad…</p>
-          ) : tecnicos.length === 0 ? (
-            <div className="empty">
-              <Icon name="alert" size={24} />
-              <strong>No se encontraron técnicos activos en esta área</strong>
-              <p>Revisa la configuración de usuarios en el sistema.</p>
+            <SkeletonFilas filas={3} columnas={2} />
+          ) : opcionesTecnicos.length === 0 ? (
+            <div className="tecnicos-vacio">
+            <EmptyState
+              icon="users"
+              title={otrasAreas
+                ? `No hay ${reasignacion ? 'otros ' : ''}técnicos activos en ninguna área`
+                : `No se encontraron ${reasignacion ? 'otros ' : ''}técnicos activos en esta área`}
+              text={otrasAreas
+                ? 'Pide al administrador que registre o active técnicos.'
+                : 'Puedes ver los técnicos de otras áreas o pedir al administrador que revise los usuarios del área.'}
+              action={otrasAreas ? null : (
+                <Button variant="secondary" onClick={verTecnicosOtrasAreas}>
+                  Ver técnicos de otras áreas
+                </Button>
+              )}
+              compact
+            />
             </div>
           ) : (
             <div style={{ display: 'grid', gap: '10px', marginTop: '14px' }}>
-              {tecnicos.map((t) => {
+              {opcionesTecnicos.map((t) => {
                 const carga = cargasMap[t.id] ?? cargasMap[t.nombre] ?? 0;
                 const isSelected = String(t.id) === String(selectedTecnicoId);
 
@@ -452,6 +646,11 @@ export default function AsignarTecnico() {
                           {t.nombre}
                         </strong>
                         <small style={{ color: 'var(--muted)' }}>{t.correo}</small>
+                        {otrasAreas && (
+                          <small style={{ display: 'block', color: 'var(--muted)' }}>
+                            Área: {nombreArea(t.areaId)}
+                          </small>
+                        )}
                       </div>
                     </div>
 
@@ -461,7 +660,7 @@ export default function AsignarTecnico() {
                         style={{
                           background: carga > 4 ? 'var(--peligro-fondo)' : '#EAECEB',
                           color: carga > 4 ? '#8B2C2C' : 'var(--carbon)',
-                          fontSize: '11px',
+                          fontSize: '13px',
                         }}
                       >
                         {carga} {carga === 1 ? 'orden activa' : 'órdenes activas'}
@@ -483,10 +682,12 @@ export default function AsignarTecnico() {
             </Button>
             <Button
               variant="primary"
-              disabled={!selectedTecnicoId || submitting}
+              disabled={opcionesTecnicos.length === 0 || !selectedTecnico || submitting}
               onClick={() => setModalOpen(true)}
             >
-              {submitting ? 'Asignando…' : 'Asignar técnico'}
+              {reasignacion
+                ? (submitting ? 'Reasignando…' : 'Reasignar técnico')
+                : (submitting ? 'Asignando…' : 'Asignar técnico')}
             </Button>
           </div>
         </section>
@@ -495,9 +696,11 @@ export default function AsignarTecnico() {
       {/* Modal de confirmación */}
       <ConfirmModal
         isOpen={modalOpen}
-        title="¿Confirmar asignación técnica?"
-        message={`¿Deseas asignar la solicitud ${solicitud?.codigo} a ${selectedTecnico?.nombre}? El técnico recibirá la orden en su bandeja de asignaciones.`}
-        confirmText="Confirmar asignación"
+        title={reasignacion ? '¿Confirmar la reasignación?' : '¿Confirmar asignación técnica?'}
+        message={reasignacion
+          ? `La solicitud ${solicitud?.codigo} pasará de ${responsableActual} a ${selectedTecnico?.nombre}. El estado (${solicitud?.estado}) y los plazos no cambian.`
+          : `¿Deseas asignar la solicitud ${solicitud?.codigo} a ${selectedTecnico?.nombre}? El técnico recibirá la orden en su bandeja de asignaciones.`}
+        confirmText={reasignacion ? 'Confirmar reasignación' : 'Confirmar asignación'}
         cancelText="Volver"
         isDestructive={false}
         icon="users"

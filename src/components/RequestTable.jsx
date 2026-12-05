@@ -1,14 +1,16 @@
+import './tabla.css';
+import { tarjetaClicable } from './tarjetaClicable';
 import Badge from './Badge';
 import Button from './Button';
-import Icon from './Icon';
-import { esVencida } from '../config/vigencia';
+import AccionesFila from './AccionesFila';
+import { describirVencimiento } from '../utils/plazoSolicitud';
 
 export default function RequestTable({
   requests = [],
   compact = false,
   onOpen,
   mostrarVencidas = false,
-  renderAction,
+  getAcciones,
 }) {
   const data = compact ? requests.slice(0, 3) : requests;
 
@@ -21,17 +23,56 @@ export default function RequestTable({
       .join('');
   };
 
+  const abrirFila = (e, code) => {
+    if (e.target.closest('button, a, [role="menu"]')) return;
+    onOpen && onOpen(code);
+  };
+  const teclaFila = (e, code) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === 'Enter') { e.preventDefault(); onOpen && onOpen(code); }
+  };
+  // Categoría y prioridad usan el mismo texto cuando falta el dato
+  const sinDato = (v) => !v || v === 'Sin categoría' || v === '—';
+  const sinClasificar = <span className="sin-clasificar">Sin clasificar</span>;
+  const categoriaUi = (v) => (sinDato(v) ? sinClasificar : v);
+  const prioridadUi = (v) => (sinDato(v) ? sinClasificar : <Badge texto={v} />);
+  // Duplicada confirmada: CERRADA con tipoCierre DUPLICADA (no hay estado DUPLICADA)
+  const estadoUi = (r, status) => (r.tipoCierre === 'DUPLICADA'
+    ? <Badge type="closed">Cerrada · Duplicada</Badge>
+    : <Badge texto={status} />);
+
+  // Vencida (RF-034): la etiqueta lleva como title el retraso y el plazo incumplido
+  const etiquetaVencida = (r) => {
+    if (!mostrarVencidas) return null;
+    const v = describirVencimiento(r);
+    return v ? <span className="vencida-etiqueta" title={v.titulo}><Badge texto="Vencida" /></span> : null;
+  };
+
+  // Siguiente paso + "Ver detalle"; acciones extra como ícono (una) o menú "⋯" (dos o más)
+  const renderAcciones = (r, code) => {
+    const { principal = null, menu = [] } = getAcciones ? getAcciones(r) : {};
+    return (
+      <AccionesFila
+        codigo={code}
+        principal={principal}
+        menu={menu}
+        onVer={() => onOpen && onOpen(code)}
+        conPaso={Boolean(getAcciones)}
+      />
+    );
+  };
+
   return (
     <>
-      <div className="desktop-table">
+      <div className="desktop-table" role="region" tabIndex={0} aria-label="Tabla de solicitudes">
         <table>
           <thead>
             <tr>
               <th>Solicitud</th>
-              <th>Categoría</th>
+              <th className="col-secundaria">Categoría</th>
               <th>Estado</th>
               <th>Prioridad</th>
-              {!compact && <th>Responsable</th>}
+              {!compact && <th className="col-secundaria">Responsable</th>}
               <th>
                 <span className="sr-only">Acción</span>
               </th>
@@ -47,7 +88,14 @@ export default function RequestTable({
               const owner = r.responsable || r.owner || 'Sin asignar';
 
               return (
-                <tr key={code}>
+                <tr
+                  key={code}
+                  className="fila-clicable"
+                  tabIndex={0}
+                  onClick={(e) => abrirFila(e, code)}
+                  onKeyDown={(e) => teclaFila(e, code)}
+                  aria-label={`Abrir ${code}: ${title}`}
+                >
                   <td>
                     <button
                       type="button"
@@ -58,38 +106,23 @@ export default function RequestTable({
                       <span>{title}</span>
                     </button>
                   </td>
-                  <td>{category}</td>
+                  <td className="col-secundaria">{categoriaUi(category)}</td>
                   <td>
                     <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                      <Badge texto={status} />
-                      {mostrarVencidas && esVencida(r) && <Badge texto="Vencida" />}
+                      {estadoUi(r, status)}
+                      {etiquetaVencida(r)}
                     </div>
                   </td>
-                  <td>
-                    <Badge texto={priority} />
-                  </td>
+                  <td>{prioridadUi(priority)}</td>
                   {!compact && (
-                    <td>
+                    <td className="col-secundaria">
                       <span className="owner">
                         {owner !== 'Sin asignar' && <i>{getInitials(owner)}</i>}
                         {owner}
                       </span>
                     </td>
                   )}
-                  <td style={{ textAlign: 'right' }}>
-                    {renderAction ? (
-                      renderAction(r)
-                    ) : (
-                      <button
-                        type="button"
-                        className="row-action"
-                        onClick={() => onOpen && onOpen(code)}
-                        aria-label={`Abrir ${code}`}
-                      >
-                        <Icon name="chevron" size={18} />
-                      </button>
-                    )}
-                  </td>
+                  <td style={{ textAlign: 'right' }}>{renderAcciones(r, code)}</td>
                 </tr>
               );
             })}
@@ -107,31 +140,33 @@ export default function RequestTable({
           const date = r.fecha || r.date;
 
           return (
-            <article className="request-card" key={code}>
+            <article
+              className="request-card request-card-clicable"
+              key={code}
+              {...tarjetaClicable(() => onOpen && onOpen(code))}
+            >
               <div className="request-card-head">
                 <div>
                   <strong>{code}</strong>
                   {date && <span>{date}</span>}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                  <Badge texto={status} />
-                  {mostrarVencidas && esVencida(r) && <Badge texto="Vencida" />}
+                  {estadoUi(r, status)}
+                  {etiquetaVencida(r)}
                 </div>
               </div>
               <h3>{title}</h3>
               <div className="request-meta">
                 <div>
                   <small>Categoría</small>
-                  <span>{category}</span>
+                  <span>{categoriaUi(category)}</span>
                 </div>
                 <div>
                   <small>Prioridad</small>
-                  <Badge texto={priority} />
+                  {prioridadUi(priority)}
                 </div>
               </div>
-              {renderAction ? (
-                renderAction(r)
-              ) : (
+              {getAcciones ? renderAcciones(r, code) : (
                 <Button variant="secondary" full onClick={() => onOpen && onOpen(code)}>
                   Ver solicitud
                 </Button>
