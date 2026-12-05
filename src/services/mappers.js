@@ -241,6 +241,8 @@ export function mapSolicitud(s, { prioridades = [] } = {}) {
     // Calificación vigente y reapertura pendiente
     calificacion:        mapCalificacionItem(s.calificacion),
     reaperturaPendiente: s.reaperturaPendiente === true,
+    // Reapertura pendiente que el supervisor aprueba o rechaza; null si no hay
+    reaperturaId:        s.reaperturaPendiente === true ? s.reaperturaId ?? null : null,
     // Fechas ISO (conserva el formato del backend; formatea en el componente)
     creadoEn:           parseFechaBackend(s.creadoEn),
     actualizadoEn:      parseFechaBackend(s.actualizadoEn),

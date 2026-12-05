@@ -26,7 +26,7 @@ function limiteEn(diasDesdeHoy) {
 /**
  * Completa una solicitud mock con los campos de SolicitudResponse (ya mapeados):
  * limiteRevision, limiteResolucion, tipoCierre, solicitudPrincipalId/Codigo,
- * calificacion y reaperturaPendiente. Los límites ausentes quedan en null para
+ * calificacion, reaperturaPendiente y reaperturaId. Los límites ausentes quedan en null para
  * que se use el cálculo local de respaldo.
  * Comentarios y evidencias llevan también el autor con el nombre del contrato
  * (autorNombre), igual que la salida de mapSeguimiento y mapEvidencia.
@@ -42,7 +42,8 @@ function conCamposContrato(s) {
     solicitudPrincipalCodigo: '',
     calificacion:             calificacionSemilla(s.id),
     reaperturaPendiente:      false,
-    vinculoSolicitante:       vinculoDeUsuarioMock(s.solicitanteId),
+    reaperturaId:             null,
+    vinculoSolicitante:      vinculoDeUsuarioMock(s.solicitanteId),
     ...s,
     comentarios: (s.comentarios ?? []).map(conAutorComentario),
     evidencias:  (s.evidencias ?? []).map((e) => conAutorEvidencia(e, s.solicitante)),
@@ -231,6 +232,7 @@ const SOLICITUDES_BASE = [
     estado: 'Resuelta', // Resuelta -> NO VENCIDA
     estadoApi: 'RESUELTA',
     reaperturaPendiente: true, // ver mocks/reaperturas.js
+    reaperturaId: 1,
     prioridad: 'Media',
     fechaRegistro: haceDias(12),
     fecha: formatearFechaVisual(haceDias(12)),

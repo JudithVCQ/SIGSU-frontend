@@ -28,7 +28,7 @@ const lista = [
 
 describe('vistasRapidas', () => {
   it('cuenta por vista con los mismos filtros que usan las listas', () => {
-    expect(contarPorVista('SUPERVISOR', lista)).toEqual({ 'sin-clasificar': 2, 'por-asignar': 1, 'por-cerrar': 1 });
+    expect(contarPorVista('SUPERVISOR', lista)).toEqual({ 'sin-clasificar': 2, 'por-asignar': 1, 'por-cerrar': 1, reaperturas: 0 });
     expect(contarPorVista('TECNICO', lista)).toEqual({ 'por-iniciar': 1, 'en-atencion': 1, resueltas: 1 });
     expect(contarPorVista('SOLICITANTE', lista)).toEqual({ abiertas: 7, cerradas: 1 });
     expect(contarPorVista('ADMINISTRADOR', lista)).toEqual({});
@@ -49,11 +49,21 @@ describe('vistasRapidas', () => {
     const ids = (vista) => datos.filter(buscarVista('SUPERVISOR', vista).filtro).map((d) => d.id);
     expect(ids('sin-clasificar')).toEqual([1, 2, 3]);
     expect(ids('por-asignar')).toEqual([4, 5]);
-    expect(contarPorVista('SUPERVISOR', datos)).toEqual({ 'sin-clasificar': 3, 'por-asignar': 2, 'por-cerrar': 0 });
+    expect(contarPorVista('SUPERVISOR', datos)).toEqual({ 'sin-clasificar': 3, 'por-asignar': 2, 'por-cerrar': 0, reaperturas: 0 });
   });
 
-  it('"Por cerrar" sigue siendo el estado RESUELTA', () => {
+  it('"Reaperturas pendientes" filtra por reaperturaPendiente y pide el filtro al backend', () => {
+    const vista = buscarVista('SUPERVISOR', 'reaperturas');
+    expect(vista.label).toBe('Reaperturas pendientes');
+    expect(vista.params).toEqual({ reaperturaPendiente: true });
+    expect(vista.filtro({ estadoApi: 'RESUELTA', reaperturaPendiente: true })).toBe(true);
+    expect(vista.filtro({ estadoApi: 'RESUELTA', reaperturaPendiente: false })).toBe(false);
+    expect(rutaDeVista('SUPERVISOR', 'reaperturas')).toBe('/supervisor/solicitudes?vista=reaperturas');
+  });
+
+  it('"Por cerrar" sigue siendo el estado RESUELTA, sin las que tienen una reapertura pendiente', () => {
     const f = buscarVista('SUPERVISOR', 'por-cerrar').filtro;
+    expect(f({ estadoApi: 'RESUELTA', reaperturaPendiente: true })).toBe(false);
     expect(f({ estadoApi: 'RESUELTA' })).toBe(true);
     expect(f({ estadoApi: 'EN_ATENCION' })).toBe(false);
   });
@@ -112,6 +122,28 @@ describe('Sidebar', () => {
     vi.resetModules();
   });
 
+  it('supervisor: contador de reaperturas pendientes con GET ?reaperturaPendiente=true', async () => {
+    const pendientes = [
+      { estadoApi: 'RESUELTA', reaperturaPendiente: true },
+      { estadoApi: 'RESUELTA', reaperturaPendiente: true },
+    ];
+    const { Sidebar, NAV_BY_ROLE, spy } = await cargarSidebar({
+      getSolicitudes: async (params) => (params?.reaperturaPendiente ? pendientes : lista),
+    });
+    renderSidebar(Sidebar, NAV_BY_ROLE, 'SUPERVISOR');
+    const vistas = screen.getByRole('group', { name: 'Vistas rápidas' });
+    const enlace = within(vistas).getByRole('link', { name: /Reaperturas pendientes/ });
+    expect(enlace).toHaveAttribute('href', '/supervisor/solicitudes?vista=reaperturas');
+    await waitFor(() => expect(enlace).toHaveTextContent('Reaperturas pendientes2 solicitudes'));
+    expect(spy).toHaveBeenCalledWith({ reaperturaPendiente: true });
+
+    // Al decidir una reapertura, el contador se vuelve a pedir
+    pendientes.pop();
+    const { EVENTO_REAPERTURAS } = await import('../services/reaperturas.js');
+    window.dispatchEvent(new Event(EVENTO_REAPERTURAS));
+    await waitFor(() => expect(enlace).toHaveTextContent('Reaperturas pendientes1 solicitudes'));
+  });
+
   it('supervisor: secciones General y Vistas rápidas con contadores de una sola llamada', async () => {
     const { Sidebar, NAV_BY_ROLE, spy } = await cargarSidebar();
     renderSidebar(Sidebar, NAV_BY_ROLE, 'SUPERVISOR');
@@ -123,8 +155,10 @@ describe('Sidebar', () => {
     await waitFor(() => expect(sinClasificar).toHaveTextContent('Sin clasificar2 solicitudes'));
     expect(within(vistas).getByRole('link', { name: /Por asignar/ })).toHaveTextContent('1');
     expect(within(vistas).getByRole('link', { name: /Por cerrar/ })).toHaveAttribute('href', '/supervisor/solicitudes?vista=por-cerrar');
-    expect(spy).toHaveBeenCalledTimes(1);
-    expect(spy).toHaveBeenCalledWith(); // la misma llamada que hace la bandeja
+    // La misma llamada que hace la bandeja, más la de la vista con filtro del servidor
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(spy).toHaveBeenCalledWith();
+    expect(spy).toHaveBeenCalledWith({ reaperturaPendiente: true });
   });
 
   it('técnico: usa la misma llamada que Mis asignaciones (responsableId)', async () => {

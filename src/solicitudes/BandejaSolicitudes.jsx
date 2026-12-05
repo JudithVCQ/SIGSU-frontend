@@ -15,7 +15,7 @@ import { SkeletonFilas } from '../components/Skeleton';
 import EmptyState from '../components/EmptyState';
 import ErrorState from '../components/ErrorState';
 import VistaRapidaChip from '../components/VistaRapidaChip';
-import { buscarVista } from '../routes/vistasRapidas';
+import { buscarVista, paramsDeVista } from '../routes/vistasRapidas';
 import './solicitudes.css';
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
@@ -59,7 +59,7 @@ export default function BandejaSolicitudes() {
     }
     setLoading(true);
     setError('');
-    Promise.all([getSolicitudes(), getCategorias(), getPrioridades()])
+    Promise.all([getSolicitudes(paramsDeVista(vista)), getCategorias(), getPrioridades()])
       .then(([sols, cats, prios]) => {
         setItems(sols);
         setCategorias(cats);
@@ -67,7 +67,8 @@ export default function BandejaSolicitudes() {
       })
       .catch(() => setError('No pudimos cargar las solicitudes. Revisa tu conexión e inténtalo de nuevo.'))
       .finally(() => setLoading(false));
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vista?.id]);
 
   useEffect(() => { cargar(); }, [cargar]);
 
@@ -83,7 +84,7 @@ export default function BandejaSolicitudes() {
   useEffect(() => {
     if (USE_MOCKS || loading) return;
     setLoading(true);
-    const params = {};
+    const params = { ...paramsDeVista(vista) };
     if (estadoFilter) {
       // Convertir etiqueta UI → enum backend
       const mapUI = {
@@ -147,7 +148,11 @@ export default function BandejaSolicitudes() {
     // "Ver detalle" no va aquí: cada fila ya tiene su ícono del ojo
     if (e === 'RESUELTA' || r.estado === 'Resuelta') {
       return {
-        principal: { label: 'Cerrar', onClick: () => navigate(`/supervisor/solicitudes/${code}/cerrar`) },
+        principal: {
+          // Con una reapertura pendiente, primero se decide (impide cerrar)
+          label: r.reaperturaPendiente ? 'Revisar reapertura' : 'Cerrar',
+          onClick: () => navigate(`/supervisor/solicitudes/${code}/cerrar`),
+        },
       };
     }
     if ((e === 'REGISTRADA' || e === 'EN_EVALUACION') && sinResponsable) {

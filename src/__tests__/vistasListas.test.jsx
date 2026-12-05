@@ -44,6 +44,16 @@ describe('Listas filtradas por ?vista=', () => {
     await screen.findByText('Por cerrar');
     expect(aparece('SIG-00118')).toBe(true);
     expect(aparece('SIG-00133')).toBe(false);
+    expect(aparece('SIG-00115')).toBe(false); // reapertura pendiente: no se puede cerrar
+  });
+
+  it('Bandeja: "Reaperturas pendientes" muestra solo esas y ofrece revisarlas', async () => {
+    renderLista(BandejaSolicitudes, '/supervisor/solicitudes', '/supervisor/solicitudes?vista=reaperturas',
+      { id: 2, nombre: 'Ana', rol: 'SUPERVISOR' });
+    await screen.findByText('Reaperturas pendientes');
+    expect(aparece('SIG-00115')).toBe(true);
+    expect(aparece('SIG-00118')).toBe(false);
+    expect(screen.getAllByRole('button', { name: 'Revisar reapertura' }).length).toBeGreaterThan(0);
   });
 
   it('Mis asignaciones: "En atención" muestra solo EN_ATENCION', async () => {

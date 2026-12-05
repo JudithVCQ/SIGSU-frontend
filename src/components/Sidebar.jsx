@@ -6,8 +6,9 @@
  *
  * - Arriba: logo + "SIGSU" y un botón (solo ícono) para contraer/expandir.
  * - Secciones "General" (opciones del rol) y "Vistas rápidas" (listas filtradas por ?vista=).
- * - Contadores de vistas rápidas: una sola llamada al montar (la misma que hace la lista);
- *   si falla, no se muestran.
+ * - Contadores de vistas rápidas: al montar (la misma llamada que hace la lista; las vistas
+ *   con filtro del servidor, como reaperturas pendientes, con su propia llamada) y al pedir
+ *   o decidir una reapertura; si falla, no se muestran.
  * - Supervisor: las opciones `enVistas` (calificaciones bajas) van en "Vistas rápidas"
  *   con su propio contador de abiertas.
  * - Abajo: el usuario (nombre corto, rol) con cerrar sesión.
@@ -17,8 +18,9 @@ import { forwardRef, useEffect, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ROLE_LABEL, ROLES } from '../config/constants';
 import { nombreCorto, iniciales } from '../config/usuario';
-import { VISTAS_RAPIDAS, rutaDeVista, contarPorVista, cargarListaBase } from '../routes/vistasRapidas';
+import { VISTAS_RAPIDAS, rutaDeVista, contarVistas } from '../routes/vistasRapidas';
 import { listar as listarRevisiones, EVENTO_REVISIONES } from '../services/revisiones.js';
+import { EVENTO_REAPERTURAS } from '../services/reaperturas.js';
 import Icon from './Icon';
 import Logo from './Logo';
 
@@ -55,15 +57,20 @@ const Sidebar = forwardRef(function Sidebar(
   const rol = user?.rol;
   const configVistas = VISTAS_RAPIDAS[rol];
 
-  // Contadores: una sola llamada al montar (misma llamada que la lista del rol)
+  // Contadores: al montar (misma llamada que la lista del rol) y al pedir o decidir una reapertura
   const [conteos, setConteos] = useState(null);
   useEffect(() => {
     if (!configVistas) return undefined;
     let vigente = true;
-    cargarListaBase(user)
-      .then((lista) => { if (vigente) setConteos(contarPorVista(rol, lista)); })
+    const contar = () => contarVistas(user)
+      .then((c) => { if (vigente) setConteos(c); })
       .catch(() => { if (vigente) setConteos(null); });
-    return () => { vigente = false; };
+    contar();
+    window.addEventListener(EVENTO_REAPERTURAS, contar);
+    return () => {
+      vigente = false;
+      window.removeEventListener(EVENTO_REAPERTURAS, contar);
+    };
     // Solo al montar o si cambia el usuario
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rol, user?.id]);

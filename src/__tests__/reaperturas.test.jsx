@@ -124,20 +124,91 @@ describe('Invitación a calificar en Mis solicitudes', () => {
   });
 });
 
-describe('Modo API: la decisión de reaperturas aún no está disponible', () => {
+describe('Supervisor: decisión con el reaperturaId de la solicitud', () => {
+  it('rechazar deja el caso Resuelta y por cerrar; no queda el texto técnico', async () => {
+    renderRuta('/supervisor/solicitudes/SIG-00115/cerrar', 'SUPERVISOR');
+    expect(screen.queryByText(/se habilitará cuando el backend/)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Motivo de la decisión *'), { target: { value: 'Funciona bien' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Rechazar' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Reapertura rechazada. El caso sigue Resuelta.');
+    expect(solicitud('SIG-00115')).toMatchObject({ estadoApi: 'RESUELTA', reaperturaPendiente: false, reaperturaId: null });
+    expect(screen.queryByRole('heading', { name: 'Reapertura solicitada' })).not.toBeInTheDocument();
+  });
+
+  it('si el backend rechaza la decisión, el error queda en el panel y se puede reintentar', async () => {
+    const spy = vi.spyOn(reaperturas, 'decidir').mockRejectedValue(
+      Object.assign(new Error('x'), { status: 409, body: { message: 'La reapertura ya fue decidida' } }),
+    );
+    renderRuta('/supervisor/solicitudes/SIG-00115/cerrar', 'SUPERVISOR');
+    fireEvent.change(screen.getByLabelText('Motivo de la decisión *'), { target: { value: 'Sigue fallando' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Aprobar' }));
+    expect(await screen.findByText('La reapertura ya fue decidida')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Aprobar' })).toBeEnabled();
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it('un doble clic envía la decisión una sola vez', async () => {
+    const spy = vi.spyOn(reaperturas, 'decidir');
+    renderRuta('/supervisor/solicitudes/SIG-00115/cerrar', 'SUPERVISOR');
+    fireEvent.change(screen.getByLabelText('Motivo de la decisión *'), { target: { value: 'No procede' } });
+    const rechazar = screen.getByRole('button', { name: 'Rechazar' });
+    fireEvent.click(rechazar);
+    fireEvent.click(rechazar);
+    await screen.findByRole('status');
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it('el solicitante pide la reapertura y el supervisor la decide con el id devuelto', async () => {
+    const { unmount } = renderRuta('/solicitudes/SIG-00118', 'SOLICITANTE');
+    fireEvent.click(screen.getByRole('button', { name: 'Solicitar reapertura' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Solicitar reapertura' }));
+    await screen.findByText('Reapertura solicitada. El supervisor la está revisando.');
+    expect(solicitud('SIG-00118')).toMatchObject({ reaperturaPendiente: true, reaperturaId: 2 });
+    unmount();
+
+    const spy = vi.spyOn(reaperturas, 'decidir');
+    renderRuta('/supervisor/solicitudes/SIG-00118/cerrar', 'SUPERVISOR');
+    fireEvent.change(screen.getByLabelText('Motivo de la decisión *'), { target: { value: 'Se revisará de nuevo' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Aprobar' }));
+    await screen.findByRole('status');
+    expect(spy).toHaveBeenCalledWith(118, 2, { decision: 'APROBAR', motivo: 'Se revisará de nuevo' });
+    expect(solicitud('SIG-00118').estadoApi).toBe('EN_ATENCION');
+  });
+});
+
+describe('Modo API: reaperturas', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.resetModules();
+    vi.restoreAllMocks();
   });
 
-  it('muestra el texto informativo sin botones de decisión', async () => {
+  it('el mapper toma reaperturaId solo si hay una reapertura pendiente', async () => {
+    const { mapSolicitud } = await import('../services/mappers.js');
+    expect(mapSolicitud({ id: 1, reaperturaPendiente: true, reaperturaId: 7 }).reaperturaId).toBe(7);
+    expect(mapSolicitud({ id: 1, reaperturaPendiente: false, reaperturaId: 7 }).reaperturaId).toBeNull();
+    expect(mapSolicitud({ id: 1 }).reaperturaId).toBeNull();
+  });
+
+  it('el panel muestra Aprobar y Rechazar también con la API real', async () => {
     vi.stubEnv('VITE_USE_MOCKS', 'false');
     vi.resetModules();
     const { default: PanelReapertura } = await import('../components/PanelReapertura');
-    render(<PanelReapertura solicitud={{ id: 1 }} onDecidida={() => {}} />);
-    expect(screen.getByText('La decisión de reaperturas se habilitará cuando el backend publique el endpoint de consulta'))
-      .toBeInTheDocument();
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    const { ToastProvider: Proveedor } = await import('../components/Toast');
+    render(<Proveedor><PanelReapertura solicitud={{ id: 1, reaperturaId: 3 }} onDecidida={() => {}} /></Proveedor>);
+    expect(screen.getByRole('button', { name: 'Aprobar' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Rechazar' })).toBeInTheDocument();
+  });
+
+  it('decidir valida el motivo (obligatorio, hasta 250) y el id antes de llamar', async () => {
+    vi.stubEnv('VITE_USE_MOCKS', 'false');
+    vi.resetModules();
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const api = await import('../services/reaperturas.js');
+    await expect(api.decidir(9, 4, { decision: 'RECHAZAR', motivo: '  ' })).rejects.toThrow('motivo');
+    await expect(api.decidir(9, 4, { decision: 'RECHAZAR', motivo: 'x'.repeat(251) })).rejects.toThrow('250');
+    await expect(api.decidir(9, null, { decision: 'RECHAZAR', motivo: 'ok' })).rejects.toThrow('reapertura');
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it('solicitar hace POST sin cuerpo y decidir PUT con decisión y motivo', async () => {
@@ -156,7 +227,20 @@ describe('Modo API: la decisión de reaperturas aún no está disponible', () =>
 
     await api.decidir(9, 4, { decision: 'APROBAR', motivo: 'ok' });
     expect(fetchSpy.mock.calls[1][0]).toMatch(/\/api\/solicitudes\/9\/reaperturas\/4$/);
+    expect(fetchSpy.mock.calls[1][1]).toMatchObject({ method: 'PUT' });
     expect(JSON.parse(fetchSpy.mock.calls[1][1].body)).toEqual({ decision: 'APROBAR', motivo: 'ok' });
-    expect(await api.consultarPendienteId(9)).toBeNull();
+  });
+
+  it('la vista de reaperturas pendientes pide GET /api/solicitudes?reaperturaPendiente=true', async () => {
+    vi.stubEnv('VITE_USE_MOCKS', 'false');
+    vi.resetModules();
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(
+      JSON.stringify([]),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    ));
+    const { getSolicitudes } = await import('../services/solicitudes.js');
+    const { buscarVista, paramsDeVista } = await import('../routes/vistasRapidas.js');
+    await getSolicitudes(paramsDeVista(buscarVista('SUPERVISOR', 'reaperturas')));
+    expect(fetchSpy.mock.calls.some(([url]) => /\/api\/solicitudes\?reaperturaPendiente=true$/.test(url))).toBe(true);
   });
 });

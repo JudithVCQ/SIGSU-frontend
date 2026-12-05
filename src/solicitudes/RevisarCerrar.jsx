@@ -88,7 +88,8 @@ export default function RevisarCerrar() {
       navigate(`/solicitudes/${solicitud.codigo}`);
       return;
     }
-    setSolicitud((prev) => ({ ...prev, reaperturaPendiente: false }));
+    // Rechazada: sigue Resuelta y ya se puede cerrar
+    setSolicitud((prev) => ({ ...prev, reaperturaPendiente: false, reaperturaId: null }));
   };
 
   const handleConfirmarCierre = async () => {

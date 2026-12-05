@@ -120,8 +120,8 @@ export default function DetalleSolicitud() {
     setModalReapertura(false);
     setReabriendo(true);
     try {
-      await solicitarReapertura(solicitud.id);
-      setSolicitud((prev) => ({ ...prev, reaperturaPendiente: true }));
+      const reapertura = await solicitarReapertura(solicitud.id);
+      setSolicitud((prev) => ({ ...prev, reaperturaPendiente: true, reaperturaId: reapertura?.id ?? null }));
       toast.success('Reapertura solicitada.');
     } catch (err) {
       toast.error(mensajeBackend(err, 'No se pudo solicitar la reapertura.'));
@@ -248,7 +248,7 @@ export default function DetalleSolicitud() {
           if (e === 'RESUELTA' || solicitud.estado === 'Resuelta') {
             return (
               <Button variant="primary" onClick={() => navigate(`/supervisor/solicitudes/${code}/cerrar`)}>
-                Revisar y cerrar
+                {solicitud.reaperturaPendiente ? 'Revisar reapertura' : 'Revisar y cerrar'}
               </Button>
             );
           }

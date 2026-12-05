@@ -1,10 +1,9 @@
 // TEMPORAL: reaperturas simuladas (modo mocks). Mismo formato que ReaperturaResponse.
+// La reapertura pendiente de cada solicitud se guarda en la propia solicitud
+// (reaperturaPendiente + reaperturaId), igual que en SolicitudResponse.
+// SIG-00115 arranca con la reapertura 1 pendiente (ver mocks/solicitudes.js).
 import { getSolicitudesMock } from './solicitudes';
 
-// SIG-00115 arranca con una reapertura pendiente (ver mocks/solicitudes.js)
-const PENDIENTES_SEMILLA = [[115, 1]];
-
-let pendientes = new Map(PENDIENTES_SEMILLA); // solicitudId → reaperturaId
 let siguienteId = 2;
 let tocadas = new Map(); // solicitudId → estado previo, para restablecer en las pruebas
 
@@ -14,12 +13,13 @@ const fallo = (status, message) => Object.assign(new Error(message), { status })
 
 function recordar(s) {
   if (!tocadas.has(s.id)) {
-    tocadas.set(s.id, { estado: s.estado, estadoApi: s.estadoApi, reaperturaPendiente: s.reaperturaPendiente });
+    tocadas.set(s.id, {
+      estado: s.estado,
+      estadoApi: s.estadoApi,
+      reaperturaPendiente: s.reaperturaPendiente,
+      reaperturaId: s.reaperturaId ?? null,
+    });
   }
-}
-
-export function getReaperturaPendienteIdMock(solicitudId) {
-  return pendientes.get(Number(solicitudId)) ?? null;
 }
 
 export function solicitarReaperturaMock(solicitudId) {
@@ -28,17 +28,19 @@ export function solicitarReaperturaMock(solicitudId) {
   if (s.reaperturaPendiente) throw fallo(400, 'Ya hay una reapertura pendiente.');
   recordar(s);
   const id = siguienteId++;
-  pendientes.set(s.id, id);
   s.reaperturaPendiente = true;
+  s.reaperturaId = id;
   return { id, solicitudId: s.id, solicitudCodigo: s.codigo, estado: 'PENDIENTE', solicitadaEn: new Date().toISOString() };
 }
 
 export function decidirReaperturaMock(solicitudId, reaperturaId, { decision, motivo }) {
   const s = solicitudMock(solicitudId);
-  if (!s || pendientes.get(s.id) !== reaperturaId) throw fallo(404, 'No hay una reapertura pendiente.');
+  if (!s || !s.reaperturaPendiente || s.reaperturaId !== reaperturaId) {
+    throw fallo(404, 'No hay una reapertura pendiente.');
+  }
   recordar(s);
-  pendientes.delete(s.id);
   s.reaperturaPendiente = false;
+  s.reaperturaId = null;
   if (decision === 'APROBAR') {
     s.estado = 'En atención';
     s.estadoApi = 'EN_ATENCION';
@@ -57,6 +59,5 @@ export function decidirReaperturaMock(solicitudId, reaperturaId, { decision, mot
 export function resetReaperturasMock() {
   tocadas.forEach((previo, id) => Object.assign(solicitudMock(id), previo));
   tocadas = new Map();
-  pendientes = new Map(PENDIENTES_SEMILLA);
   siguienteId = 2;
 }

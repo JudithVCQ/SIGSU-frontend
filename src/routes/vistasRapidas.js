@@ -4,6 +4,8 @@
  * Fuente única de verdad: las listas filtran con `filtro` y el sidebar cuenta con
  * el mismo `filtro` sobre la MISMA llamada que hace la lista (`cargarListaBase`),
  * por eso los contadores coinciden con lo que se ve al abrir cada vista.
+ * Una vista con `params` (ej. reaperturas pendientes) además pide al backend la
+ * lista ya filtrada (GET /api/solicitudes?<params>), en la lista y en el contador.
  */
 import { ROLES } from '../config/constants';
 import { ESTADO_UI_TO_API } from '../services/mappers.js';
@@ -29,6 +31,9 @@ const tienePrioridad = (s) => s?.prioridadId != null || conTexto(s?.prioridad);
 // - Por asignar: ya tiene categoría y prioridad, pero aún no tiene responsable.
 const sinClasificar = (s) => !tieneCategoria(s) || !tienePrioridad(s);
 const porAsignar = (s) => tieneCategoria(s) && tienePrioridad(s) && sinResponsable(s);
+// Una reapertura pendiente impide cerrar (RN-016): esas van en su propia vista
+const conReapertura = (s) => s?.reaperturaPendiente === true;
+const porCerrar = (s) => estadoApiDe(s) === 'RESUELTA' && !conReapertura(s);
 
 export const VISTAS_RAPIDAS = {
   [ROLES.SUPERVISOR]: {
@@ -36,7 +41,14 @@ export const VISTAS_RAPIDAS = {
     vistas: [
       { id: 'sin-clasificar', label: 'Sin clasificar', icon: 'edit', filtro: sinClasificar },
       { id: 'por-asignar', label: 'Por asignar', icon: 'users', filtro: porAsignar },
-      { id: 'por-cerrar', label: 'Por cerrar', icon: 'check', filtro: (s) => estadoApiDe(s) === 'RESUELTA' },
+      { id: 'por-cerrar', label: 'Por cerrar', icon: 'check', filtro: porCerrar },
+      {
+        id: 'reaperturas',
+        label: 'Reaperturas pendientes',
+        icon: 'reabrir',
+        filtro: conReapertura,
+        params: { reaperturaPendiente: true },
+      },
     ],
   },
   [ROLES.TECNICO]: {
@@ -69,6 +81,11 @@ export function rutaDeVista(rol, id) {
   return cfg ? `${cfg.ruta}?vista=${encodeURIComponent(id)}` : null;
 }
 
+/** Filtros de servidor de una vista (solo en modo API); {} si no tiene. */
+export function paramsDeVista(vista) {
+  return !USE_MOCKS && vista?.params ? vista.params : {};
+}
+
 /** Cuenta cuántas solicitudes caen en cada vista del rol: { [id]: número }. */
 export function contarPorVista(rol, lista = []) {
   const cfg = VISTAS_RAPIDAS[rol];
@@ -89,4 +106,25 @@ export async function cargarListaBase(user) {
   }
   if (rol === ROLES.TECNICO) return getSolicitudes({ responsableId: user?.id });
   return getSolicitudes();
+}
+
+/**
+ * Contadores del sidebar: la lista base filtrada por cada vista y, en las vistas con
+ * `params`, la misma llamada filtrada que hace su lista. Si esa llamada falla, queda
+ * el conteo sobre la lista base.
+ */
+export async function contarVistas(user) {
+  const rol = user?.rol;
+  const cfg = VISTAS_RAPIDAS[rol];
+  if (!cfg) return {};
+  const conteos = contarPorVista(rol, await cargarListaBase(user));
+  const conParams = cfg.vistas.filter((v) => Object.keys(paramsDeVista(v)).length > 0);
+  await Promise.all(conParams.map(async (v) => {
+    try {
+      conteos[v.id] = (await getSolicitudes(v.params)).filter(v.filtro).length;
+    } catch {
+      // se conserva el conteo sobre la lista base
+    }
+  }));
+  return conteos;
 }
