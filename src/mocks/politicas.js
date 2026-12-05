@@ -1,7 +1,13 @@
 // TEMPORAL: política de plazos simulada (modo mocks). Mismo formato que PoliticaResponse.
 import { PLAZOS_POR_ESTADO } from '../config/plazos';
+import { CATEGORIAS } from '../config/constants';
 
 const PRIORIDADES = { 1: ['ALTA', 'Alta'], 2: ['MEDIA', 'Media'], 3: ['BAJA', 'Baja'] };
+
+/** Categorías con id, como las devuelve GET /api/categorias (ya mapeadas). */
+export const CATEGORIAS_POLITICA_MOCK = CATEGORIAS.map((nombre, i) => ({ id: i + 1, codigo: '', nombre, activo: true }));
+
+const nombreCategoria = (id) => CATEGORIAS_POLITICA_MOCK.find((c) => c.id === Number(id))?.nombre ?? null;
 
 const semilla = () => ({
   id: 1,
@@ -40,8 +46,8 @@ export function crearPoliticaMock({ plazos, ...horario }) {
     vigenteDesde: new Date().toISOString(),
     plazos: plazos.map((p) => ({
       categoriaId: null,
-      categoriaNombre: null,
       ...p,
+      categoriaNombre: p.categoriaId != null ? nombreCategoria(p.categoriaId) : null,
       prioridadNombre: PRIORIDADES[p.prioridadId]?.[1] ?? '',
     })),
   };

@@ -102,6 +102,56 @@
   text-align: right;
 }
 
+/* Políticas específicas por categoría (RF-042) */
+.politica-especificas {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--borde);
+}
+
+.politica-especificas > .muted-note {
+  margin: 0 0 12px;
+}
+
+.politica-categoria {
+  min-width: 0;
+  margin: 0 0 16px;
+  padding: 12px 16px 16px;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+}
+
+.politica-categoria legend {
+  padding: 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.politica-categoria-cabecera {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.politica-categoria-cabecera .field {
+  flex: 0 1 320px;
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.politica-categoria-cabecera .btn {
+  min-height: 44px;
+}
+
+.politica-especificas-agregar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
 .feriados-campos {
   display: grid;
   grid-template-columns: minmax(0, 200px) minmax(0, 1fr) auto;

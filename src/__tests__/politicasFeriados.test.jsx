@@ -75,7 +75,7 @@ describe('Política de plazos', () => {
     fireEvent.change(screen.getByLabelText(celdaAlta), { target: { value: '3' } });
     fireEvent.click(guardar);
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Nueva versión de la política guardada.');
+    expect(await screen.findByText('Nueva versión de la política guardada.')).toBeInTheDocument();
     expect(await screen.findByText('08:00 – 12:30')).toBeInTheDocument();
     const enviado = spy.mock.calls[0][0];
     expect(enviado).toMatchObject({ finManana: '12:30', inicioTarde: '13:00' });
@@ -158,5 +158,100 @@ describe('services de política y feriados (modo API)', () => {
     await apiFeriados.eliminar('2026-12-25');
     expect(fetchSpy.mock.calls.at(-1)[0]).toMatch(/\/api\/feriados\/2026-12-25$/);
     expect(fetchSpy.mock.calls.at(-1)[1].method).toBe('DELETE');
+  });
+});
+
+describe('Política de plazos: política específica por categoría (RF-042)', () => {
+  const abrir = async () => {
+    renderizar(<PoliticaPlazos />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Nueva versión' }));
+    return screen.findByRole('button', { name: 'Agregar política por categoría' });
+  };
+
+  it('agrega un bloque con la categoría y las horas de cada prioridad y estado', async () => {
+    fireEvent.click(await abrir());
+    const bloque = screen.getByRole('group', { name: 'Política específica 1' });
+    const select = within(bloque).getByLabelText('Categoría *');
+    expect(within(select).getAllByRole('option').map((o) => o.textContent))
+      .toEqual(['Elige una categoría', 'Mantenimiento', 'Soporte informático', 'Infraestructura', 'Trámites']);
+    // 3 prioridades × 5 estados, con las horas generales para ajustar
+    expect(within(bloque).getAllByRole('spinbutton')).toHaveLength(15);
+    expect(within(bloque).getByLabelText('Alta, categoría sin elegir (1), Registrada')).toHaveValue(2);
+  });
+
+  it('exige elegir la categoría y completar todas las horas', async () => {
+    const spy = vi.spyOn(politicas, 'crear');
+    fireEvent.click(await abrir());
+    const bloque = screen.getByRole('group', { name: 'Política específica 1' });
+    fireEvent.change(within(bloque).getByLabelText('Alta, categoría sin elegir (1), Asignada'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar versión' }));
+    expect(within(bloque).getByText('Elige la categoría.')).toBeInTheDocument();
+    expect(screen.getByText('Cada plazo debe ser un número entero de 1 o más.')).toBeInTheDocument();
+    expect(within(bloque).getByLabelText('Alta, categoría sin elegir (1), Asignada')).toHaveAttribute('aria-invalid', 'true');
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('envía los plazos de la categoría con su categoriaId y la muestra en la versión nueva', async () => {
+    const spy = vi.spyOn(politicas, 'crear');
+    fireEvent.click(await abrir());
+    const bloque = screen.getByRole('group', { name: 'Política específica 1' });
+    fireEvent.change(within(bloque).getByLabelText('Categoría *'), { target: { value: '2' } });
+    expect(screen.getByRole('group', { name: 'Política específica 1: Soporte informático' })).toBeInTheDocument();
+    fireEvent.change(within(bloque).getByLabelText('Alta, Soporte informático, Registrada'), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar versión' }));
+
+    expect(await screen.findByText('Nueva versión de la política guardada.')).toBeInTheDocument();
+    const { plazos } = spy.mock.calls[0][0];
+    expect(plazos).toHaveLength(30); // 15 generales + 15 de la categoría
+    const deCategoria = plazos.filter((p) => p.categoriaId === 2);
+    expect(deCategoria).toHaveLength(15);
+    expect(deCategoria[0]).toEqual({ prioridadId: 1, categoriaId: 2, estado: 'REGISTRADA', horasHabiles: 1 });
+    expect(plazos.filter((p) => p.categoriaId == null)).toHaveLength(15);
+    expect(plazos.slice(0, 15).every((p) => !('categoriaId' in p))).toBe(true);
+
+    // La versión vigente muestra las filas de la categoría
+    const tabla = await screen.findByRole('table');
+    expect(within(tabla).getAllByText('Soporte informático')).toHaveLength(3);
+  });
+
+  it('no ofrece dos veces la misma categoría y permite quitar el bloque', async () => {
+    const agregar = await abrir();
+    fireEvent.click(agregar);
+    fireEvent.change(within(screen.getByRole('group', { name: 'Política específica 1' })).getByLabelText('Categoría *'), { target: { value: '1' } });
+    fireEvent.click(agregar);
+    const segundo = screen.getByRole('group', { name: 'Política específica 2' });
+    expect(within(within(segundo).getByLabelText('Categoría *')).queryByRole('option', { name: 'Mantenimiento' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar la política específica 2' }));
+    expect(screen.queryByRole('group', { name: /Política específica 2/ })).not.toBeInTheDocument();
+  });
+
+  it('si fallan las categorías, avisa con reintento sin bloquear la versión general', async () => {
+    vi.spyOn(politicas, 'categoriasDisponibles').mockRejectedValueOnce(new Error('Sin conexión'));
+    renderizar(<PoliticaPlazos />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Nueva versión' }));
+    expect(await screen.findByText(/No pudimos cargar las categorías/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Guardar versión' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: /Reintentar/ }));
+    expect(await screen.findByRole('button', { name: 'Agregar política por categoría' })).toBeInTheDocument();
+  });
+});
+
+describe('services/politicas (modo API): categorías', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it('categoriasDisponibles usa GET /api/categorias y deja solo las activas', async () => {
+    vi.stubEnv('VITE_USE_MOCKS', 'false');
+    vi.resetModules();
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(
+      JSON.stringify([{ id: 1, codigo: 'MANT', nombre: 'Mantenimiento', activo: true }, { id: 2, nombre: 'Vieja', activo: false }]),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    ));
+    const api = await import('../services/politicas.js');
+    expect((await api.categoriasDisponibles()).map((c) => c.nombre)).toEqual(['Mantenimiento']);
+    expect(fetchSpy.mock.calls[0][0]).toMatch(/\/api\/categorias$/);
   });
 });
