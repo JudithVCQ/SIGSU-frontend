@@ -45,21 +45,21 @@ afterEach(() => {
 describe('Confirmar un duplicado al clasificar', () => {
   const abrirModal = async () => {
     renderRuta('/supervisor/solicitudes/SIG-00133/clasificar');
-    fireEvent.click(await screen.findByRole('button', { name: 'Marcar esta como duplicada de SIG-00131' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Cerrar esta solicitud como duplicada de SIG-00131' }));
     return screen.getByRole('dialog', { name: 'Marcar como duplicada' });
   };
 
   it('la principal puede estar en cualquier estado, salvo cerrada como duplicada', async () => {
     const { unmount } = renderRuta('/supervisor/solicitudes/SIG-00133/clasificar');
-    expect(await screen.findByRole('button', { name: 'Marcar esta como duplicada de SIG-00131' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Cerrar esta solicitud como duplicada de SIG-00131' })).toBeInTheDocument();
     // SIG-00109 está cerrada tras resolverse: puede ser la principal
-    expect(screen.getByRole('button', { name: 'Marcar esta como duplicada de SIG-00109' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cerrar esta solicitud como duplicada de SIG-00109' })).toBeInTheDocument();
     unmount();
 
     solicitud('SIG-00109').tipoCierre = 'DUPLICADA';
     renderRuta('/supervisor/solicitudes/SIG-00133/clasificar');
-    expect(await screen.findByRole('button', { name: 'Marcar esta como duplicada de SIG-00131' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Marcar esta como duplicada de SIG-00109' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Cerrar esta solicitud como duplicada de SIG-00131' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cerrar esta solicitud como duplicada de SIG-00109' })).not.toBeInTheDocument();
     expect(() => confirmarDuplicadoMock(133, { solicitudPrincipalId: 109, motivo: 'x' }))
       .toThrow('La principal no puede ser una solicitud cerrada como duplicada.');
   });
@@ -70,7 +70,7 @@ describe('Confirmar un duplicado al clasificar', () => {
     otra.solicitanteId = resuelta.solicitanteId;
     renderRuta('/solicitudes/SIG-00115');
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Marcar esta como duplicada de SIG-00109' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Cerrar esta solicitud como duplicada de SIG-00109' }));
     const dialogo = screen.getByRole('dialog', { name: 'Marcar como duplicada' });
     fireEvent.change(within(dialogo).getByLabelText('Motivo *'), { target: { value: 'Mismo equipo' } });
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar duplicado' }));
@@ -78,7 +78,7 @@ describe('Confirmar un duplicado al clasificar', () => {
     expect(await screen.findByRole('link', { name: 'SIG-00109' })).toBeInTheDocument(); // aviso en el detalle
     expect(solicitud('SIG-00115')).toMatchObject({ estadoApi: 'CERRADA', tipoCierre: 'DUPLICADA' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Marcar esta como duplicada/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Cerrar esta solicitud como duplicada/ })).not.toBeInTheDocument();
   });
 
   it('muestra las dos solicitudes y exige el motivo', async () => {

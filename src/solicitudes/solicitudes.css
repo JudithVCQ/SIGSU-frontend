@@ -279,6 +279,15 @@ button.upload:hover {
   background: var(--verde-suave);
 }
 
+/* Archivos arrastrados encima de la zona: borde continuo y texto que lo indica */
+button.upload.arrastrando {
+  border-style: solid;
+  border-width: 2px;
+  border-color: var(--primario);
+  background: var(--primario-suave);
+  outline: 3px solid var(--primario-anillo);
+}
+
 /* ───────── Detalle de solicitud ───────── */
 .detail-head {
   display: flex;

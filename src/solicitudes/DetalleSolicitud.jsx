@@ -347,15 +347,18 @@ export default function DetalleSolicitud() {
             errores={[errHist, errSeg]}
             onReintentar={() => cargarAnidados(solicitud.id)}
           >
-            <FormularioActividad
-              valor={nuevoComentario}
-              onChange={setNuevoComentario}
-              onSubmit={handleSendComment}
-              enviando={sendingComment}
-              etiqueta="Escribir comentario"
-              placeholder="Escribe un comentario o actualización..."
-              boton={sendingComment ? 'Enviando…' : 'Comentar'}
-            />
+            {/* CERRADA es terminal: ya no se comenta */}
+            {estadoApiDe(solicitud) !== 'CERRADA' && (
+              <FormularioActividad
+                valor={nuevoComentario}
+                onChange={setNuevoComentario}
+                onSubmit={handleSendComment}
+                enviando={sendingComment}
+                etiqueta="Escribir comentario"
+                placeholder="Escribe un comentario o actualización..."
+                boton={sendingComment ? 'Enviando…' : 'Comentar'}
+              />
+            )}
           </ActividadSolicitud>
         </main>
 

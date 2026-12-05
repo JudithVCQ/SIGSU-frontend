@@ -127,7 +127,7 @@ export default function SolicitudesSolicitantePanel({
                 </Link>
                 {onMarcarDuplicada && puedeSerPrincipal(s) && (
                   <button type="button" className="duplicados-marcar" onClick={() => onMarcarDuplicada(s)}>
-                    Marcar esta como duplicada de {s.codigo}
+                    Cerrar esta solicitud como duplicada de {s.codigo}
                   </button>
                 )}
               </li>

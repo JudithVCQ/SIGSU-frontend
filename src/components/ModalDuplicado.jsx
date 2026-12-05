@@ -1,7 +1,8 @@
 /** Confirmar que una solicitud duplica a otra del mismo solicitante (RN-015). */
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Button from './Button';
 import FormModal from './FormModal';
+import Icon from './Icon';
 import { useToast } from './Toast';
 import { confirmarDuplicado, MAX_MOTIVO_DUPLICADO } from '../services/solicitudes.js';
 import { mensajeBackend } from '../solicitudes/mensajeBackend';
@@ -21,22 +22,29 @@ function Caso({ rotulo, solicitud }) {
 export default function ModalDuplicado({ solicitud, principal, onCancelar, onConfirmado }) {
   const [motivo, setMotivo] = useState('');
   const [error, setError] = useState('');
+  const [errorEnvio, setErrorEnvio] = useState(''); // error del backend, dentro del modal
   const [enviando, setEnviando] = useState(false);
+  // Bloquea un segundo envío antes de que el botón se vuelva a pintar deshabilitado
+  const enCurso = useRef(false);
   const toast = useToast();
 
   const enviar = async (e) => {
     e.preventDefault();
+    if (enCurso.current) return;
     if (!motivo.trim()) {
       setError('Escribe el motivo.');
       return;
     }
+    enCurso.current = true;
     setEnviando(true);
+    setErrorEnvio('');
     try {
       await confirmarDuplicado(solicitud.id, { solicitudPrincipalId: principal.id, motivo });
       toast.success(`${solicitud.codigo} se cerró como duplicada de ${principal.codigo}.`);
       onConfirmado();
     } catch (err) {
-      toast.error(mensajeBackend(err, 'No se pudo confirmar el duplicado.'));
+      setErrorEnvio(mensajeBackend(err, 'No se pudo confirmar el duplicado.'));
+      enCurso.current = false;
       setEnviando(false);
     }
   };
@@ -55,6 +63,12 @@ export default function ModalDuplicado({ solicitud, principal, onCancelar, onCon
         </>
       )}
     >
+      {errorEnvio && (
+        <div className="message error" role="alert">
+          <Icon name="alert" />
+          <div><strong>No se confirmó el duplicado</strong><p>{errorEnvio}</p></div>
+        </div>
+      )}
       <dl className="duplicado-casos">
         <Caso rotulo="Se cerrará" solicitud={solicitud} />
         <Caso rotulo="Principal" solicitud={principal} />
