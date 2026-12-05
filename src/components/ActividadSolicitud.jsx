@@ -2,8 +2,12 @@
  * ActividadSolicitud.jsx — Una sola línea de tiempo que mezcla el historial de
  * estados y los comentarios, ordenada por fecha. El primer evento es siempre
  * "Solicitud registrada por <solicitante>" (derivado de creadoEn).
+ * El historial pasa por prepararHistorial: entradas sin cambio de estado como evento
+ * (sin flecha) y sin duplicar la entrada de cambio contigua.
+ * La usan el detalle (Actividad) y RevisarCerrar (Trazabilidad del ciclo de atención).
  */
 import Icon from './Icon';
+import { prepararHistorial } from '../utils/historialEstados';
 import EmptyState from './EmptyState';
 import ErrorState from './ErrorState';
 import Button from './Button';
@@ -34,16 +38,16 @@ export function construirActividad({ solicitud, historial = [], comentarios = []
     seq: 0,
   });
 
-  historial.forEach((h, i) => {
+  prepararHistorial(historial).forEach((h) => {
     eventos.push({
-      key: `h-${h.id ?? i}`,
-      tipo: 'estado',
-      texto: h.estadoOrigen ? `${h.estadoOrigen} → ${h.estadoDestino}` : `Estado: ${h.estadoDestino}`,
-      detalle: h.observacion || '',
-      autor: h.actorNombre || h.cambiadoPor || '',
+      key: h.key,
+      tipo: h.tipo, // 'estado' (Origen → Destino) | 'evento' (sin cambio de estado)
+      texto: h.titulo,
+      detalle: h.detalle,
+      autor: h.autor,
       tiempo: h.tiempo,
-      orden: ts(h.cambiadoEn) ?? Infinity,
-      seq: 1 + i,
+      orden: h.orden,
+      seq: 1 + h.seq,
     });
   });
 
@@ -108,13 +112,11 @@ export default function ActividadSolicitud({
                   </>
                 ) : (
                   <>
-                    <div className="comment-head">
-                      <strong>{ev.texto}</strong>
-                      <small>{ev.tiempo}</small>
-                    </div>
+                    <strong className="actividad-titulo">{ev.texto}</strong>
                     {/* Actor y observación en líneas separadas; sin actor, solo la observación */}
                     {ev.autor && <p className="actividad-texto">Registrado por {ev.autor}</p>}
                     {ev.detalle && <p className="actividad-texto">{ev.detalle}</p>}
+                    {ev.tiempo && <small className="actividad-fecha">{ev.tiempo}</small>}
                   </>
                 )}
               </div>

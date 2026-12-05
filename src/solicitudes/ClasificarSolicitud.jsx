@@ -13,6 +13,7 @@ import {
   cambiarEstado,
 } from '../services/solicitudes.js';
 import { mensajeBackend } from './mensajeBackend';
+import { faltaAvanzarA } from '../utils/cambioEstado';
 import { avisarCambioSolicitudes } from '../services/eventosSolicitudes.js';
 import { getCategorias, getPrioridades, getAreas } from '../services/catalogos.js';
 import PageHead from '../components/PageHead';
@@ -215,6 +216,8 @@ export default function ClasificarSolicitud() {
   // Envío del formulario
   const handleSubmit = async (e) => {
     e.preventDefault();
+    // Un doble envío no repite las llamadas (cada una deja una entrada en el historial)
+    if (submitting) return;
     setTried(true);
     setErrSubmit('');
     setSuccessInfo(null);
@@ -279,9 +282,11 @@ export default function ClasificarSolicitud() {
       const limiteGuardado = actual?.limiteResolucion ?? null;
       let aviso = '';
 
-      // 2. Solo si la respuesta sigue en REGISTRADA, pasarla a EN_EVALUACION. Si el backend
-      //    lo rechaza, se avisa y se muestra el estado real (la clasificación sí quedó guardada).
-      if (actual?.estadoApi === 'REGISTRADA') {
+      // 2. Solo si la respuesta sigue antes de EN_EVALUACION (REGISTRADA), pasarla a
+      //    EN_EVALUACION; si ya está ahí o más adelante, no se llama (duplicaría el historial).
+      //    Si el backend lo rechaza, se avisa y se muestra el estado real (la clasificación
+      //    sí quedó guardada).
+      if (actual && faltaAvanzarA(estadoApiDe(actual), 'EN_EVALUACION')) {
         try {
           actual = await cambiarEstado(solicitud.id, 'EN_EVALUACION', { observacion: 'Solicitud clasificada' });
         } catch (errEstado) {

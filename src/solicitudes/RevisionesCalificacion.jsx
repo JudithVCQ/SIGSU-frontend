@@ -180,7 +180,7 @@ export default function RevisionesCalificacion() {
 
   return (
     <div>
-      <PageHead title="Calificaciones bajas" text="Revisa los casos con nota 1 o 2 y registra la acción correctiva." />
+      <PageHead title="Calificaciones bajas" text="Revisa los casos con nota 1 o 2 y registra la acción correctiva o la justificación." />
       <section className="panel table-panel revisiones-panel">{contenido}</section>
       {enCierre && <ModalCierre revision={enCierre} onCancelar={() => setEnCierre(null)} onCerrada={quitar} />}
     </div>

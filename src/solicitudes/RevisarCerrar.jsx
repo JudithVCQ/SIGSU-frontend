@@ -21,6 +21,7 @@ import { SkeletonDetalle } from '../components/Skeleton';
 import ErrorState from '../components/ErrorState';
 import EmptyState from '../components/EmptyState';
 import EvidenciasGaleria from '../components/EvidenciasGaleria';
+import ActividadSolicitud, { construirActividad } from '../components/ActividadSolicitud';
 import ConfirmModal from '../components/ConfirmModal';
 import { useToast } from '../components/Toast';
 import PanelReapertura from '../components/PanelReapertura';
@@ -56,9 +57,10 @@ export default function RevisarCerrar() {
       } else {
         setSolicitud(s);
         setEvidencias(s.evidencias || []);
+        // En orden cronológico, como lo devuelve el backend
         setHistorial([
-          { id: 1, estadoOrigen: 'En atención', estadoDestino: 'Resuelta', cambiadoPor: s.responsable, observacion: 'Solución registrada', tiempo: s.fecha },
-          { id: 2, estadoOrigen: 'Asignada', estadoDestino: 'En atención', cambiadoPor: s.responsable, observacion: 'Inicio de labores', tiempo: s.fecha },
+          { id: 1, estadoOrigen: 'Asignada', estadoDestino: 'En atención', cambiadoPor: s.responsable, observacion: 'Inicio de labores', tiempo: s.fecha },
+          { id: 2, estadoOrigen: 'En atención', estadoDestino: 'Resuelta', cambiadoPor: s.responsable, observacion: 'Solución registrada', tiempo: s.fecha },
         ]);
       }
       setLoading(false);
@@ -294,28 +296,14 @@ export default function RevisarCerrar() {
         )}
       </section>
 
-      {/* Historial de transiciones */}
-      <section className="panel timeline" style={{ marginBottom: '24px' }}>
-        <h2 style={{ fontSize: '16px' }}>Trazabilidad del ciclo de atención</h2>
-        {historial.length === 0 ? (
-          <EmptyState title="Sin registros en el historial" compact />
-        ) : (
-          [...historial].reverse().map((h, idx) => (
-            <div className="timeline-item" key={h.id ?? idx}>
-              <div className={`timeline-dot ${idx === 0 ? 'active' : ''}`}>
-                {idx === 0 && <Icon name="check" size={12} />}
-              </div>
-              <div>
-                <strong>{h.estadoOrigen} → {h.estadoDestino}</strong>
-                {/* Actor y observación en líneas separadas; sin actor, solo la observación */}
-                {(h.actorNombre || h.cambiadoPor) && <p>Registrado por {h.actorNombre || h.cambiadoPor}</p>}
-                {h.observacion && <p>{h.observacion}</p>}
-                <small>{h.tiempo || h.cambiadoEn || ''}</small>
-              </div>
-            </div>
-          ))
-        )}
-      </section>
+      {/* Historial de transiciones (RF-022): misma línea de tiempo que la Actividad del
+          detalle, de lo más antiguo a lo más reciente */}
+      <div style={{ marginBottom: '24px' }}>
+        <ActividadSolicitud
+          titulo="Trazabilidad del ciclo de atención"
+          eventos={construirActividad({ solicitud, historial })}
+        />
+      </div>
 
       {/* Formulario de cierre si aún no está cerrada */}
       {!cerradaExito && (
