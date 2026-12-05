@@ -274,7 +274,7 @@ export default function RevisarCerrar() {
         {evidencias.length === 0 ? (
           <EmptyState icon="image" title="Sin evidencias" text="No se adjuntaron archivos de evidencia a esta solicitud." compact />
         ) : (
-          <EvidenciasGaleria evidencias={evidencias} style={{ marginTop: '12px' }} />
+          <EvidenciasGaleria evidencias={evidencias} solicitud={solicitud} style={{ marginTop: '12px' }} />
         )}
       </section>
 

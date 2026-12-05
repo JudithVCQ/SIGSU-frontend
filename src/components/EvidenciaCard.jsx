@@ -8,16 +8,18 @@
  * - Resto con URL (PDF, o imagen sin visor): clic abre el archivo en una pestaña nueva.
  * - Con URL siempre hay un enlace "Descargar".
  * - Sin URL (mocks o datos incompletos): solo nombre, tamaño e ícono.
+ * - Quién la subió (autorNombre) y, si se pasa `origen`, si fue el solicitante o el técnico.
  */
 import { useState } from 'react';
 import Icon from './Icon';
 import { tipoEvidencia, urlMiniatura, urlDescarga } from '../services/evidencias.js';
 
-export default function EvidenciaCard({ evidencia, onVer }) {
+export default function EvidenciaCard({ evidencia, onVer, origen = '' }) {
   const [imgError, setImgError] = useState(false);
 
   const nombre = evidencia?.nombreArchivo ?? evidencia?.nombre ?? evidencia?.name ?? 'archivo';
   const tamano = evidencia?.tamano ?? evidencia?.size ?? '';
+  const autor  = (evidencia?.autorNombre ?? evidencia?.cargadoPor ?? '').trim();
   const url    = evidencia?.archivoUrl ?? evidencia?.url ?? null;
   const tipo   = tipoEvidencia(evidencia);
   const mostrarImagen = tipo === 'imagen' && Boolean(url) && !imgError;
@@ -81,6 +83,18 @@ export default function EvidenciaCard({ evidencia, onVer }) {
         </>
       )}
       {tamano && <small>{tamano}</small>}
+      {(autor || origen) && (
+        <small className="evidence-autor">
+          {autor ? (
+            <>
+              Subida por {autor}
+              {origen && <> · <span className="evidence-autor-rol">{origen}</span></>}
+            </>
+          ) : (
+            <>Subida por el <span className="evidence-autor-rol">{origen.toLowerCase()}</span></>
+          )}
+        </small>
+      )}
       {url && (
         <a
           className="evidence-descargar"

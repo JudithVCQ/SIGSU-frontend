@@ -55,3 +55,57 @@ export function tipoEvidencia(evidencia) {
   if (nombre.endsWith('.pdf')) return 'pdf';
   return 'otro';
 }
+
+// ---------------------------------------------------------------------------
+// Antes de subir: archivo repetido (el backend no tiene DELETE de evidencias)
+// ---------------------------------------------------------------------------
+
+/** Tamaños con los que puede figurar un archivo ya adjunto (bytes o texto). */
+function tamanosTexto(bytes) {
+  const mb = `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  const kb = bytes / 1024;
+  const corto = kb < 1024 ? `${Math.max(1, Math.round(kb))} KB` : mb;
+  return [corto, mb];
+}
+
+/**
+ * true si `archivo` (File) tiene el mismo nombre y tamaño que una evidencia ya adjunta.
+ * El tamaño se compara en bytes (EvidenciaResponse.tamanoBytes) o, si solo hay texto
+ * (mocks), con el texto que se mostraría para ese tamaño.
+ */
+export function esEvidenciaRepetida(archivo, evidencias = []) {
+  if (!archivo?.name) return false;
+  return evidencias.some((e) => {
+    const nombre = e?.nombreArchivo ?? e?.nombre ?? e?.name;
+    if (nombre !== archivo.name) return false;
+    if (typeof e?.tamanoBytes === 'number') return e.tamanoBytes === archivo.size;
+    const tamano = e?.tamano ?? e?.size;
+    if (typeof tamano === 'number') return tamano === archivo.size;
+    return typeof tamano === 'string' && tamanosTexto(archivo.size).includes(tamano.trim());
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Quién subió la evidencia
+// ---------------------------------------------------------------------------
+
+const normalizarNombre = (t) => String(t ?? '').trim().toLowerCase();
+
+/**
+ * Rol de quien subió la evidencia respecto de la solicitud: 'Solicitante' | 'Técnico' | ''.
+ * Compara autorId con solicitanteId / responsableId; si no hay ids (mocks), por nombre.
+ * Si el autor no es ninguno de los dos (ej. un técnico anterior), devuelve ''.
+ */
+export function origenEvidencia(evidencia, solicitud) {
+  if (!evidencia || !solicitud) return '';
+  const autorId = evidencia.autorId ?? evidencia.cargadoPorId ?? null;
+  if (autorId != null) {
+    if (solicitud.solicitanteId != null && String(autorId) === String(solicitud.solicitanteId)) return 'Solicitante';
+    if (solicitud.responsableId != null && String(autorId) === String(solicitud.responsableId)) return 'Técnico';
+  }
+  const autor = normalizarNombre(evidencia.autorNombre ?? evidencia.cargadoPor);
+  if (!autor) return '';
+  if (autor === normalizarNombre(solicitud.solicitante)) return 'Solicitante';
+  if (autor === normalizarNombre(solicitud.responsable)) return 'Técnico';
+  return '';
+}

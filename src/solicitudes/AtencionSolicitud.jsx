@@ -16,7 +16,8 @@ import {
   cambiarEstado,
   subirEvidencia,
 } from '../services/solicitudes.js';
-import { formatFechaVisual } from '../services/mappers.js';
+import { formatFechaVisual, formatTamano } from '../services/mappers.js';
+import { esEvidenciaRepetida } from '../services/evidencias.js';
 import { avisarCambioSolicitudes } from '../services/eventosSolicitudes.js';
 import PageHead from '../components/PageHead';
 import Button from '../components/Button';
@@ -29,6 +30,7 @@ import EmptyState from '../components/EmptyState';
 import ErrorState from '../components/ErrorState';
 import EvidenciasGaleria from '../components/EvidenciasGaleria';
 import ConfirmModal from '../components/ConfirmModal';
+import ModalSubirEvidencias from '../components/ModalSubirEvidencias';
 import { useToast } from '../components/Toast';
 import './solicitudes.css';
 
@@ -50,6 +52,9 @@ export default function AtencionSolicitud() {
   const [solucionTexto, setSolucionTexto] = useState('');
   const [solucionError, setSolucionError] = useState('');
   const [archivoError,  setArchivoError]  = useState('');
+  // Archivos elegidos que esperan confirmación antes de subirse: [{ file, repetida }]
+  const [porSubir,      setPorSubir]      = useState([]);
+  const [subiendo,      setSubiendo]      = useState(false);
   // Confirmaciones de las acciones como toasts
   const toast = useToast();
   const [modalOpen,     setModalOpen]     = useState(false);
@@ -169,20 +174,43 @@ export default function AtencionSolicitud() {
     } finally { setSubmitting(false); }
   };
 
-  // Subir evidencias
-  const handleUploadEvidencias = async (e) => {
+  // Elegir evidencias: se validan y esperan confirmación (no se pueden eliminar después)
+  const handleSeleccionEvidencias = (e) => {
     setArchivoError('');
-    const files = Array.from(e.target.files || []);
-    for (const f of files) {
+    const validos = [];
+    for (const f of Array.from(e.target.files || [])) {
       if (!EVIDENCIA.tipos.includes(f.type)) {
         setArchivoError(`Formato no admitido en "${f.name}". Usa PNG, JPG o PDF.`); continue;
       }
       if (f.size > EVIDENCIA.maxMB * 1024 * 1024) {
         setArchivoError(`"${f.name}" supera el peso máximo de ${EVIDENCIA.maxMB} MB.`); continue;
       }
+      validos.push({ file: f, repetida: esEvidenciaRepetida(f, evidencias) });
+    }
+    e.target.value = '';
+    if (validos.length) setPorSubir(validos);
+  };
+
+  const quitarDeSeleccion = (indice) => {
+    setPorSubir((prev) => prev.filter((_, i) => i !== indice));
+  };
+
+  // Subir las evidencias confirmadas, una a una
+  const handleSubirEvidencias = async () => {
+    setSubiendo(true);
+    setArchivoError('');
+    for (const { file: f } of porSubir) {
       try {
         if (USE_MOCKS) {
-          const ev = { nombre: f.name, tamano: `${(f.size / 1024 / 1024).toFixed(1)} MB` };
+          const ev = {
+            nombre: f.name,
+            nombreArchivo: f.name,
+            tipoMime: f.type,
+            tamanoBytes: f.size,
+            tamano: formatTamano(f.size),
+            autorId: user?.id ?? null,
+            autorNombre: user?.nombre ?? '',
+          };
           addEvidenciasSolicitud(solicitud.codigo, [ev]);
           setEvidencias(prev => [...prev, ev]);
         } else {
@@ -194,7 +222,8 @@ export default function AtencionSolicitud() {
         setArchivoError(err.message ?? `Error al subir "${f.name}".`);
       }
     }
-    e.target.value = '';
+    setSubiendo(false);
+    setPorSubir([]);
   };
 
   // Pre-confirmar resolución
@@ -353,7 +382,7 @@ export default function AtencionSolicitud() {
             {evidencias.length === 0 ? (
               <EmptyState icon="image" title="Sin evidencias" text="No se han registrado evidencias para esta solicitud." compact />
             ) : (
-              <EvidenciasGaleria evidencias={evidencias} />
+              <EvidenciasGaleria evidencias={evidencias} solicitud={solicitud} />
             )}
             {esEnAtencion && (
               <div style={{ marginTop: '20px' }}>
@@ -375,7 +404,7 @@ export default function AtencionSolicitud() {
                   hidden
                   multiple
                   accept={EVIDENCIA.tipos.join(',')}
-                  onChange={handleUploadEvidencias}
+                  onChange={handleSeleccionEvidencias}
                 />
               </div>
             )}
@@ -457,6 +486,16 @@ export default function AtencionSolicitud() {
           </section>
         </aside>
       </div>
+
+      {porSubir.length > 0 && (
+        <ModalSubirEvidencias
+          archivos={porSubir}
+          onQuitar={quitarDeSeleccion}
+          onCancel={() => setPorSubir([])}
+          onConfirm={handleSubirEvidencias}
+          subiendo={subiendo}
+        />
+      )}
 
       <ConfirmModal
         isOpen={modalOpen}

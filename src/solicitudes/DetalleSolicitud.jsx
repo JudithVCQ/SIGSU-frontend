@@ -343,7 +343,7 @@ export default function DetalleSolicitud() {
                 Sin evidencias
               </p>
             ) : (
-              <EvidenciasGaleria evidencias={evidencias} />
+              <EvidenciasGaleria evidencias={evidencias} solicitud={solicitud} />
             )}
           </section>
 

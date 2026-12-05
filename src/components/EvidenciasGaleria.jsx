@@ -4,16 +4,17 @@
  * Al hacer clic en una imagen se abre VisorImagenes con TODAS las imágenes de
  * la solicitud como carrusel, empezando por la elegida. Los PDF y otros archivos
  * se abren en una pestaña nueva (desde EvidenciaCard).
+ * Con `solicitud`, cada tarjeta indica si la subió el solicitante o el técnico.
  */
 import { useState, useMemo } from 'react';
 import EvidenciaCard from './EvidenciaCard';
 import VisorImagenes from './VisorImagenes';
-import { tipoEvidencia, urlMiniatura, urlDescarga } from '../services/evidencias.js';
+import { tipoEvidencia, urlMiniatura, urlDescarga, origenEvidencia } from '../services/evidencias.js';
 
 const urlDe    = (e) => e?.archivoUrl ?? e?.url ?? null;
 const nombreDe = (e) => e?.nombreArchivo ?? e?.nombre ?? e?.name ?? 'archivo';
 
-export default function EvidenciasGaleria({ evidencias = [], className = '', style }) {
+export default function EvidenciasGaleria({ evidencias = [], solicitud = null, className = '', style }) {
   const [abierta, setAbierta] = useState(null); // índice dentro de `imagenes`
 
   // Solo las imágenes con URL entran al carrusel
@@ -39,6 +40,7 @@ export default function EvidenciasGaleria({ evidencias = [], className = '', sty
               key={f.id ?? i}
               evidencia={f}
               onVer={idx >= 0 ? () => setAbierta(idx) : undefined}
+              origen={origenEvidencia(f, solicitud)}
             />
           );
         })}
