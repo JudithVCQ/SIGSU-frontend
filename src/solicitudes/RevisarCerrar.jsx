@@ -10,6 +10,8 @@ import {
 import { getErrorMessage } from '../services/apiClient.js';
 import { avisarCambioSolicitudes } from '../services/eventosSolicitudes.js';
 import { formatFechaVisual } from '../services/mappers.js';
+import { estadoApiDe } from '../routes/vistasRapidas';
+import { useMigaActual } from '../hooks/useMigaActual';
 import PageHead from '../components/PageHead';
 import Button from '../components/Button';
 import Badge from '../components/Badge';
@@ -82,6 +84,13 @@ export default function RevisarCerrar() {
   }, [id]);
 
   useEffect(() => { cargar(); }, [cargar]);
+
+  // Con una reapertura pendiente la tarea es decidirla, no cerrar (RN-016). Tras rechazarla
+  // (reaperturaPendiente pasa a false) vuelve a ser "Revisar y cerrar".
+  const revisandoReapertura = Boolean(solicitud?.reaperturaPendiente)
+    && !cerradaExito
+    && estadoApiDe(solicitud) === 'RESUELTA';
+  useMigaActual(revisandoReapertura ? 'Revisar reapertura' : '');
 
   const handleDecisionReapertura = (decision) => {
     // Aprobada: el caso vuelve a atención y ya no hay nada que cerrar aquí
@@ -191,10 +200,17 @@ export default function RevisarCerrar() {
         <Icon name="arrow" size={18} /> Volver a solicitudes
       </button>
 
-      <PageHead
-        title="Revisar y cerrar solicitud"
-        text="Verifica la solución técnica y evidencias antes de otorgar la conformidad formal."
-      />
+      {revisandoReapertura ? (
+        <PageHead
+          title="Revisar reapertura"
+          text="El solicitante pidió reabrir el caso. Decide si vuelve a atención o sigue resuelto."
+        />
+      ) : (
+        <PageHead
+          title="Revisar y cerrar solicitud"
+          text="Verifica la solución técnica y evidencias antes de otorgar la conformidad formal."
+        />
+      )}
 
       {/* Tras el cierre: la confirmación va en un toast; aquí quedan el estado y los siguientes pasos */}
       {cerradaExito && (
