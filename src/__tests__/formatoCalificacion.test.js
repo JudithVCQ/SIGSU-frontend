@@ -21,8 +21,8 @@ describe('utils/formatoCalificacion.js', () => {
   });
 
   describe('textoPromedioCalificacion', () => {
-    it('muestra "x,y / 5" cuando hay calificaciones', () => {
-      expect(textoPromedioCalificacion({ promedio: 4.25, total: 4 })).toBe('4,3 / 5');
+    it('muestra "x,y/5" sin espacios cuando hay calificaciones', () => {
+      expect(textoPromedioCalificacion({ promedio: 4.25, total: 4 })).toBe('4,3/5');
     });
 
     it('muestra "Sin calificaciones" cuando no hay notas', () => {

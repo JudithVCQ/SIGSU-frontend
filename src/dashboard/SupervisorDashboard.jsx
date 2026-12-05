@@ -20,7 +20,7 @@ import EmptyState from '../components/EmptyState';
 import ErrorState from '../components/ErrorState';
 import FormSelect from '../components/FormSelect';
 import {
-  formatPromedio, textoPromedioCalificacion, describirParticipacion, textoHorasHabiles,
+  promedioSobreCinco, textoPromedioCalificacion, describirParticipacion, textoHorasHabiles,
 } from '../utils/formatoCalificacion';
 import './dashboard.css';
 
@@ -424,7 +424,7 @@ export default function SupervisorDashboard() {
                 <div>
                   <span title={t.responsable}>{t.responsable}</span>
                   <b>
-                    {`${formatPromedio(t.promedio)}/5`} · {t.total} {t.total === 1 ? 'calificación' : 'calificaciones'}
+                    {promedioSobreCinco(t.promedio)} · {t.total} {t.total === 1 ? 'calificación' : 'calificaciones'}
                   </b>
                 </div>
                 <div className="bar">

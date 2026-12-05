@@ -13,10 +13,15 @@ export function formatPromedio(n) {
   return typeof n === 'number' && Number.isFinite(n) ? FORMATO_PROMEDIO.format(n) : '—';
 }
 
-/** Texto del KPI de promedio: "4,3 / 5", o "Sin calificaciones" si no hay notas. */
+/** Promedio sobre 5, siempre sin espacios: 4.25 → "4,3/5" (mismo formato en todas las tarjetas). */
+export function promedioSobreCinco(n) {
+  return `${formatPromedio(n)}/5`;
+}
+
+/** Texto del KPI de promedio: "4,3/5", o "Sin calificaciones" si no hay notas. */
 export function textoPromedioCalificacion(resumen) {
   if (!resumen?.total) return 'Sin calificaciones';
-  return `${formatPromedio(resumen.promedio)} / 5`;
+  return promedioSobreCinco(resumen.promedio);
 }
 
 /**

@@ -33,7 +33,7 @@ describe('SupervisorDashboard', () => {
   it('calificación: promedio con coma decimal y participación sobre las atendidas', async () => {
     // Mocks: notas 5, 4, 3, 5 → 4,25; atendidas (Resuelta + Cerrada) = 5
     renderDashboard();
-    expect(await screen.findByText('4,3 / 5')).toBeInTheDocument();
+    expect(await screen.findByText('4,3/5')).toBeInTheDocument();
     expect(screen.getByText('Participación: 4 de 5 (80 %)')).toBeInTheDocument();
   });
 
@@ -62,7 +62,7 @@ describe('SupervisorDashboard', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Prioridad' }), { target: { value: 'Alta' } });
     expect(await within(panel('Calificación por técnico')).findByText('3,0/5', { exact: false })).toBeInTheDocument();
     expect(filas('Calificación por técnico')).toEqual(['Carlos Peña3,0/5 · 1 calificación']);
-    expect(screen.getByText('3,0 / 5')).toBeInTheDocument();
+    expect(screen.getByText('3,0/5')).toBeInTheDocument();
   });
 
   it('muestra el tiempo promedio de atención y las distribuciones por prioridad y responsable', async () => {
