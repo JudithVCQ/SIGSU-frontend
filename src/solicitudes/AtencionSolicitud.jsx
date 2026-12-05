@@ -299,53 +299,6 @@ export default function AtencionSolicitud() {
             </div>
           </section>
 
-          {/* Formulario de solución (solo En atención) */}
-          {esEnAtencion && (
-            <section className="panel info-panel">
-              <h2>Registrar solución técnica</h2>
-              <p className="hint-text" style={{ marginBottom: '16px' }}>
-                Solo con solución registrada la solicitud puede pasar a &quot;Resuelta&quot;.
-              </p>
-              {solucionError && (
-                <div className="message error" role="alert" style={{ marginBottom: '16px' }}>
-                  <Icon name="alert" /><div><strong>Falta registrar la solución</strong><p>{solucionError}</p></div>
-                </div>
-              )}
-              <form onSubmit={handlePreMarcarResuelta}>
-                <div className={`field ${solucionError ? 'field-error' : ''}`}>
-                  <label className="field-label" htmlFor="solucion-textarea">
-                    Detalle de la solución aplicada *
-                  </label>
-                  <textarea
-                    id="solucion-textarea"
-                    placeholder="Describe los trabajos realizados, componentes reparados o reemplazados y las pruebas de funcionamiento efectuadas..."
-                    value={solucionTexto}
-                    onChange={(e) => { setSolucionTexto(e.target.value); setSolucionError(''); }}
-                    rows={4}
-                  />
-                </div>
-                <div style={{ marginTop: '16px', display: 'flex', justifyContent: 'flex-end' }}>
-                  <Button type="submit" variant="primary" icon="check" disabled={submitting}>
-                    Marcar como Resuelta
-                  </Button>
-                </div>
-              </form>
-            </section>
-          )}
-
-          {/* Solución ya registrada */}
-          {(esResuelta || esCerrada) && solicitud.solucion && (
-            <section className="panel info-panel">
-              <h2>Solución técnica aplicada</h2>
-              <div style={{ background: '#f7faf8', padding: '16px', borderRadius: '8px', border: '1px solid #dbe6e1' }}>
-                <small style={{ color: 'var(--verde)', fontWeight: 700, display: 'block', marginBottom: '6px' }}>
-                  REGISTRO DE RESOLUCIÓN
-                </small>
-                <p style={{ margin: 0, fontSize: '13px', lineHeight: 1.6 }}>{solicitud.solucion}</p>
-              </div>
-            </section>
-          )}
-
           {/* Avances y notas */}
           <section className="panel info-panel">
             <h2>Actividad</h2>
@@ -422,6 +375,53 @@ export default function AtencionSolicitud() {
               </div>
             )}
           </section>
+          {/* Formulario de solución (solo En atención): al final, tras Actividad y Evidencias */}
+          {esEnAtencion && (
+            <section className="panel info-panel">
+              <h2>Registrar solución técnica</h2>
+              <p className="hint-text" style={{ marginBottom: '16px' }}>
+                Solo con solución registrada la solicitud puede pasar a &quot;Resuelta&quot;.
+              </p>
+              {solucionError && (
+                <div className="message error" role="alert" style={{ marginBottom: '16px' }}>
+                  <Icon name="alert" /><div><strong>Falta registrar la solución</strong><p>{solucionError}</p></div>
+                </div>
+              )}
+              <form onSubmit={handlePreMarcarResuelta}>
+                <div className={`field ${solucionError ? 'field-error' : ''}`}>
+                  <label className="field-label" htmlFor="solucion-textarea">
+                    Detalle de la solución aplicada *
+                  </label>
+                  <textarea
+                    id="solucion-textarea"
+                    placeholder="Describe los trabajos realizados, componentes reparados o reemplazados y las pruebas de funcionamiento efectuadas..."
+                    value={solucionTexto}
+                    onChange={(e) => { setSolucionTexto(e.target.value); setSolucionError(''); }}
+                    rows={4}
+                  />
+                </div>
+                <div style={{ marginTop: '16px', display: 'flex', justifyContent: 'flex-end' }}>
+                  <Button type="submit" variant="primary" icon="check" disabled={submitting}>
+                    Marcar como Resuelta
+                  </Button>
+                </div>
+              </form>
+            </section>
+          )}
+
+          {/* Solución ya registrada */}
+          {(esResuelta || esCerrada) && solicitud.solucion && (
+            <section className="panel info-panel">
+              <h2>Solución técnica aplicada</h2>
+              <div style={{ background: '#f7faf8', padding: '16px', borderRadius: '8px', border: '1px solid #dbe6e1' }}>
+                <small style={{ color: 'var(--verde)', fontWeight: 700, display: 'block', marginBottom: '6px' }}>
+                  REGISTRO DE RESOLUCIÓN
+                </small>
+                <p style={{ margin: 0, fontSize: '13px', lineHeight: 1.6 }}>{solicitud.solucion}</p>
+              </div>
+            </section>
+          )}
+
         </main>
 
         {/* Panel lateral */}
