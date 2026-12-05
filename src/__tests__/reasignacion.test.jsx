@@ -23,10 +23,16 @@ describe('utils/reasignacion', () => {
     expect(esReasignable(null)).toBe(false);
   });
 
-  it('reconoce al responsable actual por id o, en mocks, por nombre', () => {
+  it('reconoce al responsable actual solo por id, normalizando el tipo', () => {
     expect(esResponsableActual({ responsableId: 9 }, { id: 9 })).toBe(true);
+    expect(esResponsableActual({ responsableId: '9' }, { id: 9 })).toBe(true);
+    expect(esResponsableActual({ responsableId: 9 }, { id: ' 9 ' })).toBe(true);
     expect(esResponsableActual({ responsableId: 9 }, { id: 10 })).toBe(false);
-    expect(esResponsableActual({ responsable: 'Diego Morales' }, { id: 101, nombre: 'Diego Morales' })).toBe(true);
+    // Ni por nombre ni por área
+    expect(esResponsableActual({ responsableId: 9, responsable: 'Diego Morales' }, { id: 10, nombre: 'Diego Morales' })).toBe(false);
+    expect(esResponsableActual({ responsable: 'Diego Morales' }, { id: 101, nombre: 'Diego Morales' })).toBe(false);
+    expect(esResponsableActual({ responsableId: 9, areaId: 1 }, { id: 10, areaId: 1 })).toBe(false);
+    expect(esResponsableActual({ responsableId: null }, { id: null })).toBe(false);
   });
 });
 
@@ -101,6 +107,82 @@ describe('Reasignar técnico (mocks)', () => {
 });
 
 /* ───────── Modo API ───────── */
+
+/**
+ * Respuestas como las del backend (SolicitudResponse y UsuarioResponse, ids numéricos),
+ * servidas por un fetch simulado: así también pasan por los mappers reales.
+ */
+function stubBackend({ tecnicosArea, tecnicosTodos }) {
+  const solicitud = {
+    id: 7, codigo: 'SOL-2026-000007', estado: 'ASIGNADA', titulo: 'Proyector', descripcion: 'Sin señal',
+    ubicacion: 'Aula 205', solicitanteId: 5, solicitanteNombre: 'Camila Rojas',
+    categoriaId: 1, categoriaNombre: 'Soporte', prioridadId: 1, prioridadNombre: 'Alta',
+    areaId: 3, areaNombre: 'Secretaría Académica', responsableId: 9, responsableNombre: 'Diego Morales',
+    creadoEn: '2026-12-01T15:00:00', reaperturaPendiente: false,
+  };
+  const json = (body) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+    const u = String(url);
+    if (/\/api\/solicitudes\/7$/.test(u)) return json(solicitud);
+    if (/\/api\/usuarios\/tecnicos\?areaId=3$/.test(u)) return json(tecnicosArea);
+    if (/\/api\/usuarios\/tecnicos$/.test(u)) return json(tecnicosTodos);
+    if (/\/api\/areas$/.test(u)) return json([{ id: 1, nombre: 'TI', activo: true }, { id: 2, nombre: 'Mantenimiento', activo: true }]);
+    if (/\/api\/dashboard/.test(u)) return json({ porResponsable: [] });
+    return json([]);
+  });
+}
+
+const usuarioApi = (id, nombres, apellidos, areaId) => ({
+  id, nombres, apellidos, correo: `${nombres.toLowerCase()}@u.edu`, rol: 'TECNICO', areaId, activo: true,
+});
+const DIEGO = usuarioApi(9, 'Diego', 'Morales', 1);
+const LAURA = usuarioApi(10, 'Laura', 'Díaz', 2);
+
+describe('Reasignar técnico (datos del backend)', () => {
+  it('área sin técnicos: "todas las áreas" muestra al técnico de otra área y solo excluye al responsable', async () => {
+    vi.stubEnv('VITE_USE_MOCKS', 'false');
+    vi.resetModules();
+    stubBackend({ tecnicosArea: [], tecnicosTodos: [DIEGO, LAURA] });
+    await renderMocks('/supervisor/solicitudes/7/asignar');
+
+    expect(await screen.findByText('No se encontraron otros técnicos activos en esta área')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reasignar técnico' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ver técnicos de otras áreas' }));
+    expect(await screen.findByRole('heading', { name: 'Técnicos activos de todas las áreas' })).toBeInTheDocument();
+    const radios = await screen.findAllByRole('radio');
+    expect(radios).toHaveLength(1);
+    expect(radios[0].closest('label')).toHaveTextContent('Laura Díaz');
+    expect(radios[0].closest('label')).toHaveTextContent('Área: Mantenimiento');
+    expect(screen.queryByText(/No hay otros técnicos activos/)).not.toBeInTheDocument();
+
+    fireEvent.click(radios[0]);
+    expect(screen.getByRole('button', { name: 'Reasignar técnico' })).toBeEnabled();
+  });
+
+  it('lista del área: excluye al responsable por id aunque otro técnico tenga el mismo nombre', async () => {
+    vi.stubEnv('VITE_USE_MOCKS', 'false');
+    vi.resetModules();
+    const homonimo = usuarioApi(11, 'Diego', 'Morales', 3);
+    stubBackend({ tecnicosArea: [{ ...DIEGO, areaId: 3 }, homonimo], tecnicosTodos: [] });
+    await renderMocks('/supervisor/solicitudes/7/asignar');
+
+    const radios = await screen.findAllByRole('radio');
+    expect(radios.map((r) => r.value)).toEqual(['11']);
+  });
+
+  it('si solo queda el responsable actual, no hay técnicos para elegir y el botón queda deshabilitado', async () => {
+    vi.stubEnv('VITE_USE_MOCKS', 'false');
+    vi.resetModules();
+    stubBackend({ tecnicosArea: [], tecnicosTodos: [DIEGO] });
+    await renderMocks('/supervisor/solicitudes/7/asignar');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver técnicos de otras áreas' }));
+    expect(await screen.findByText('No hay otros técnicos activos en ninguna área')).toBeInTheDocument();
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reasignar técnico' })).toBeDisabled();
+  });
+});
 
 describe('Reasignar técnico (API)', () => {
   const enAtencion = {

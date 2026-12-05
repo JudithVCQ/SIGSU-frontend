@@ -17,11 +17,19 @@ export function esReasignable(solicitud) {
   return ESTADOS_REASIGNABLES.includes(estadoApiDe(solicitud)) && tieneResponsable(solicitud);
 }
 
-/** true si el técnico es el responsable actual (por id; en mocks, por nombre). */
+/** Id como texto sin espacios (5, "5" y " 5 " son el mismo); null si no hay id. */
+const normalizarId = (id) => {
+  if (id == null) return null;
+  const texto = String(id).trim();
+  return texto === '' ? null : texto;
+};
+
+/**
+ * true si el técnico es el responsable actual: compara `responsableId` de la solicitud
+ * con el `id` del técnico. Nunca por nombre ni por área; sin alguno de los dos ids, false.
+ */
 export function esResponsableActual(solicitud, tecnico) {
-  if (!solicitud || !tecnico) return false;
-  if (solicitud.responsableId != null && tecnico.id != null) {
-    return String(tecnico.id) === String(solicitud.responsableId);
-  }
-  return Boolean(solicitud.responsable) && tecnico.nombre === solicitud.responsable;
+  const responsableId = normalizarId(solicitud?.responsableId);
+  const tecnicoId = normalizarId(tecnico?.id);
+  return responsableId != null && responsableId === tecnicoId;
 }

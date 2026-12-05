@@ -120,17 +120,32 @@ export function revisionVencida(revision, ahora = new Date()) {
 }
 
 /**
+ * true si clasificar sería una reclasificación (RN-013): la solicitud ya tiene
+ * prioridad o su estado ya no es REGISTRADA. Sin estado conocido ni prioridad, no lo es.
+ */
+export function esReclasificacion(solicitud) {
+  if (!solicitud) return false;
+  if (solicitud.prioridadId != null && solicitud.prioridadId !== '') return true;
+  const estado = estadoApiDe(solicitud);
+  return Boolean(estado) && estado !== 'REGISTRADA';
+}
+
+/**
  * Vista previa del límite de resolución al clasificar (RN-012 y RN-013).
  * Es solo una estimación del front: el backend lo calcula y lo confirma al guardar.
  * - Estimado: registro + horas hábiles de RN-012 según la prioridad elegida.
- * - RN-013 (informativo): si ya hay un límite y el estimado sería posterior, se
- *   muestra el actual, porque una reclasificación solo puede adelantarlo.
+ * - RN-013 (informativo): solo en una reclasificación (ya tenía prioridad o dejó de
+ *   estar REGISTRADA). Si el estimado sería posterior al límite actual, se muestra el
+ *   actual, porque una reclasificación solo puede adelantarlo. En la primera
+ *   clasificación el límite actual es el provisional (MEDIA) y no se toma el mínimo.
  * @param {object} solicitud
  * @param {object|string} prioridad  ítem de catálogo ({ codigo, nombre }) o código
  * @returns {{ fecha: Date|null, motivo: ''|'no-definido'|'sin-registro', conservaActual: boolean }}
  */
 export function estimarLimiteClasificacion(solicitud, prioridad) {
-  const actual = aFecha(solicitud?.limiteResolucion) || aFecha(solicitud?.fechaLimite);
+  const actual = esReclasificacion(solicitud)
+    ? aFecha(solicitud?.limiteResolucion) || aFecha(solicitud?.fechaLimite)
+    : null;
   const horas = horasLimiteResolucion(codigoPrioridad(prioridad));
   const registro = obtenerFechaRegistro(solicitud);
   let nuevo = null;

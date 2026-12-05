@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import PlazoSolicitud from '../components/PlazoSolicitud';
 import {
-  estimarLimiteClasificacion, solicitudVencida, limiteResolucion, describirVencimiento, textoRetraso,
+  estimarLimiteClasificacion, esReclasificacion, solicitudVencida, limiteResolucion, describirVencimiento, textoRetraso,
 } from '../utils/plazoSolicitud';
 
 // Instantes en hora de Lima (UTC-5): las pruebas no dependen de la zona del equipo.
@@ -160,20 +160,39 @@ describe('estimarLimiteClasificacion (RN-012, RN-013): vista previa', () => {
     expect(estimarLimiteClasificacion({ creadoEn }, { codigo: 'MEDIA' }).fecha).toEqual(lima('2026-11-27', '17:00'));
   });
 
+  const actualMedia = lima('2026-11-27', '17:00'); // registro + 40 h (MEDIA)
+  const clasificada = { creadoEn, estadoApi: 'EN_EVALUACION', prioridadId: 2, limiteResolucion: actualMedia };
+
+  it('primera clasificación: Baja extiende el límite provisional de Media, sin aviso de RN-013', () => {
+    // REGISTRADA sin prioridad: el limiteResolucion que trae es el provisional (MEDIA)
+    const registrada = { creadoEn, estadoApi: 'REGISTRADA', prioridadId: null, limiteResolucion: actualMedia };
+    const aBaja = estimarLimiteClasificacion(registrada, { codigo: 'BAJA' });
+    expect(aBaja.fecha).toEqual(lima('2026-12-03', '17:00')); // registro + 72 h hábiles
+    expect(aBaja.conservaActual).toBe(false);
+    expect(esReclasificacion(registrada)).toBe(false);
+  });
+
   it('una reclasificación solo puede adelantar el límite actual (informativo)', () => {
-    const actualMedia = lima('2026-11-27', '17:00');
-    const aAlta = estimarLimiteClasificacion({ creadoEn, limiteResolucion: actualMedia }, { codigo: 'ALTA' });
+    const aAlta = estimarLimiteClasificacion(clasificada, { codigo: 'ALTA' });
     expect(aAlta.fecha).toEqual(lima('2026-11-24', '17:00'));
     expect(aAlta.conservaActual).toBe(false);
-    const aBaja = estimarLimiteClasificacion({ creadoEn, limiteResolucion: actualMedia }, { codigo: 'BAJA' });
+    const aBaja = estimarLimiteClasificacion(clasificada, { codigo: 'BAJA' });
     expect(aBaja.fecha).toEqual(actualMedia);
     expect(aBaja.conservaActual).toBe(true);
   });
 
-  it('prioridad sin plazo: sin estimado (muestra el actual si existe)', () => {
+  it('esReclasificacion: con prioridad o fuera de REGISTRADA', () => {
+    expect(esReclasificacion({ estadoApi: 'REGISTRADA', prioridadId: 2 })).toBe(true);
+    expect(esReclasificacion({ estadoApi: 'EN_EVALUACION' })).toBe(true);
+    expect(esReclasificacion({ estado: 'Asignada' })).toBe(true);
+    expect(esReclasificacion({ estado: 'Registrada' })).toBe(false);
+    expect(esReclasificacion({ creadoEn })).toBe(false);
+    expect(esReclasificacion(null)).toBe(false);
+  });
+
+  it('prioridad sin plazo: sin estimado (en una reclasificación muestra el actual)', () => {
     expect(estimarLimiteClasificacion({ creadoEn }, { codigo: 'URGENTE' })).toEqual({ fecha: null, motivo: 'no-definido', conservaActual: false });
-    const actual = lima('2026-11-25', '12:00');
-    expect(estimarLimiteClasificacion({ creadoEn, limiteResolucion: actual }, { codigo: 'URGENTE' }).fecha).toEqual(actual);
+    expect(estimarLimiteClasificacion(clasificada, { codigo: 'URGENTE' }).fecha).toEqual(actualMedia);
   });
 });
 

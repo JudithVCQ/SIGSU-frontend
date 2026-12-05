@@ -8,6 +8,8 @@ const FORMATO_PROMEDIO = new Intl.NumberFormat('es', {
   maximumFractionDigits: 1,
 });
 
+const FORMATO_PORCENTAJE = new Intl.NumberFormat('es', { maximumFractionDigits: 1, useGrouping: false });
+
 /** Promedio con un decimal y coma (ej. 4.25 → "4,3"); '—' si no es un número. */
 export function formatPromedio(n) {
   return typeof n === 'number' && Number.isFinite(n) ? FORMATO_PROMEDIO.format(n) : '—';
@@ -34,6 +36,12 @@ export function describirParticipacion(calificadas, atendidas, porcentaje) {
   const c = typeof calificadas === 'number' && calificadas > 0 ? calificadas : 0;
   const pct = Math.round(Number.isFinite(porcentaje) ? porcentaje : (c / atendidas) * 100);
   return `${c} de ${atendidas} (${pct} %)`;
+}
+
+/** Porcentaje con coma decimal, hasta un decimal y espacio antes del signo: 42.857 → "42,9 %". */
+export function textoPorcentaje(valor) {
+  const n = Number(valor);
+  return `${FORMATO_PORCENTAJE.format(Number.isFinite(n) ? n : 0)} %`;
 }
 
 /** Tiempo en horas hábiles: "4,0 h hábiles"; sin dato, "Sin datos". */

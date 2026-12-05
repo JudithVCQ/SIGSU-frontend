@@ -129,6 +129,45 @@ describe('ClasificarSolicitud: paso a EN_EVALUACION', () => {
   });
 });
 
+describe('ClasificarSolicitud: vista previa del límite (RN-012, RN-013)', () => {
+  // Lunes 23 nov 08:00 en Lima; el límite provisional (MEDIA, 40 h) es el viernes 27 a las 17:00
+  const creadoEn = '2026-11-23T13:00:00Z';
+  const limiteMedia = '2026-11-27T22:00:00Z';
+
+  async function abrirYElegirBaja(solicitud) {
+    const s = await modoApi();
+    vi.spyOn(s.catalogos, 'getCategorias').mockResolvedValue([{ id: 1, nombre: 'Mantenimiento', activo: true }]);
+    vi.spyOn(s.catalogos, 'getPrioridades').mockResolvedValue([
+      { id: 2, codigo: 'MEDIA', nombre: 'Media', nivel: 2, activo: true },
+      { id: 3, codigo: 'BAJA', nombre: 'Baja', nivel: 3, activo: true },
+    ]);
+    vi.spyOn(s.catalogos, 'getAreas').mockResolvedValue([{ id: 1, nombre: 'TI', activo: true }]);
+    vi.spyOn(s.solicitudes, 'getSolicitudAny').mockResolvedValue(solicitud);
+    const { default: ClasificarSolicitud } = await import('../solicitudes/ClasificarSolicitud.jsx');
+    await renderEn('/supervisor/solicitudes/7/clasificar', '/supervisor/solicitudes/:id/clasificar', ClasificarSolicitud);
+    fireEvent.change(await screen.findByRole('combobox', { name: /^Prioridad/ }), { target: { value: '3' } });
+    return document.querySelector('.limite-resolucion');
+  }
+
+  it('primera clasificación: Baja calcula desde creadoEn y extiende el límite de Media, sin aviso', async () => {
+    const limite = await abrirYElegirBaja(conEstado('REGISTRADA', 'Registrada', {
+      categoriaId: null, prioridadId: null, prioridad: '', areaId: null, creadoEn, limiteResolucion: limiteMedia,
+    }));
+    // registro + 72 h hábiles → jueves 3 dic 17:00
+    expect(limite).toHaveTextContent(/3 dic\.? 2026/);
+    expect(limite).toHaveTextContent(/5:00/);
+    expect(screen.queryByText(/Una reclasificación solo puede adelantar el límite/)).not.toBeInTheDocument();
+  });
+
+  it('reclasificación: Baja no extiende el límite actual y muestra el aviso', async () => {
+    const limite = await abrirYElegirBaja(conEstado('EN_EVALUACION', 'En evaluación', {
+      prioridadId: 2, prioridad: 'Media', creadoEn, limiteResolucion: limiteMedia,
+    }));
+    expect(limite).toHaveTextContent(/27 nov\.? 2026/);
+    expect(screen.getByText('Una reclasificación solo puede adelantar el límite, nunca extenderlo.')).toBeInTheDocument();
+  });
+});
+
 describe('AsignarTecnico: estado tras asignar', () => {
   async function preparar({ cambiarEstadoImpl }) {
     const s = await modoApi();

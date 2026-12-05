@@ -197,6 +197,10 @@ export default function DetalleSolicitud() {
     'Resuelta':      'El servicio fue completado. Gracias por reportarlo.',
     'Cerrada':       'La solicitud fue cerrada. El historial queda disponible.',
   };
+  // RESUELTA con una reapertura pendiente: el caso no está completado para el solicitante
+  const textoEstado = !esPersonal && estadoApiDe(solicitud) === 'RESUELTA' && solicitud.reaperturaPendiente
+    ? 'Pediste reabrir el caso. El supervisor lo está revisando.'
+    : textosEstado[estadoUi] ?? '';
   const pasoActual = ESTADOS.indexOf(estadoUi);
   const tieneResponsable = solicitud.responsable && solicitud.responsable !== 'Sin asignar';
 
@@ -375,7 +379,7 @@ export default function DetalleSolicitud() {
         <aside className="detail-side">
           <section className="panel status-panel">
             <div className="card-label">ESTADO</div>
-            <p className="estado-texto">{textosEstado[estadoUi] ?? ''}</p>
+            <p className="estado-texto">{textoEstado}</p>
             <ol className="pasos" aria-label="Progreso de la solicitud">
               {ESTADOS.map((nombre, n) => (
                 <li

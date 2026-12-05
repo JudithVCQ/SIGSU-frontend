@@ -299,10 +299,12 @@ export default function AsignarTecnico() {
     }
   };
 
-  // Al reasignar no se ofrece al responsable actual
-  const opcionesTecnicos = reasignacion
-    ? tecnicos.filter((t) => !esResponsableActual(solicitud, t))
-    : tecnicos;
+  // Al reasignar solo se excluye al responsable actual, por id (no por nombre ni por área),
+  // tanto en la lista del área como en la de todas las áreas. Los mocks no traen
+  // responsableId: allí se reconoce por nombre.
+  const esActual = (t) => esResponsableActual(solicitud, t)
+    || (USE_MOCKS && solicitud?.responsableId == null && t.nombre === solicitud?.responsable);
+  const opcionesTecnicos = reasignacion ? tecnicos.filter((t) => !esActual(t)) : tecnicos;
   const selectedTecnico = opcionesTecnicos.find((t) => String(t.id) === String(selectedTecnicoId));
 
   // Paginación de la bandeja de solicitudes sin asignar (10 por página)
@@ -660,7 +662,7 @@ export default function AsignarTecnico() {
             </Button>
             <Button
               variant="primary"
-              disabled={!selectedTecnicoId || submitting}
+              disabled={opcionesTecnicos.length === 0 || !selectedTecnico || submitting}
               onClick={() => setModalOpen(true)}
             >
               {reasignacion

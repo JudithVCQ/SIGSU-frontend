@@ -58,6 +58,17 @@ describe('Solicitante: pedir la reapertura', () => {
     expect(screen.queryByRole('button', { name: 'Solicitar reapertura' })).not.toBeInTheDocument();
   });
 
+  it('la tarjeta Estado de una Resuelta con reapertura pendiente no la da por completada', () => {
+    renderRuta('/solicitudes/SIG-00115', 'SOLICITANTE');
+    expect(document.querySelector('.estado-texto')).toHaveTextContent('Pediste reabrir el caso. El supervisor lo está revisando.');
+    expect(screen.queryByText('El servicio fue completado. Gracias por reportarlo.')).not.toBeInTheDocument();
+  });
+
+  it('sin reapertura pendiente, la Resuelta conserva el texto de servicio completado', () => {
+    renderRuta('/solicitudes/SIG-00118', 'SOLICITANTE');
+    expect(document.querySelector('.estado-texto')).toHaveTextContent('El servicio fue completado. Gracias por reportarlo.');
+  });
+
   it('no ofrece reabrir una cerrada ni al supervisor', () => {
     const { unmount } = renderRuta('/solicitudes/SIG-00109', 'SOLICITANTE');
     expect(screen.queryByRole('button', { name: 'Solicitar reapertura' })).not.toBeInTheDocument();

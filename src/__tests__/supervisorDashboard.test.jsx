@@ -145,3 +145,34 @@ describe('SupervisorDashboard: duplicadas (RF-028)', () => {
     expect(mapDashboard({}).duplicadas).toBeNull();
   });
 });
+
+describe('SupervisorDashboard (API): porcentaje resuelto', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    vi.resetModules();
+  });
+
+  it('usa coma decimal y espacio antes del signo, como la participación ("42,9 %")', async () => {
+    vi.stubEnv('VITE_USE_MOCKS', 'false');
+    vi.resetModules();
+    const auth = await import('../hooks/useAuth');
+    const dashboard = await import('../services/dashboard.js');
+    const solicitudes = await import('../services/solicitudes.js');
+    const catalogos = await import('../services/catalogos.js');
+    const { mapDashboard } = await import('../services/mappers.js');
+    vi.spyOn(auth, 'useAuth').mockReturnValue({ user: { id: 2, nombre: 'Ana Supervisora', rol: 'SUPERVISOR' } });
+    vi.spyOn(dashboard, 'getDashboard').mockResolvedValue(mapDashboard({
+      total: 7, atendidas: 3, vencidas: 0, porcentajeResuelto: 42.857142857142854,
+    }));
+    vi.spyOn(solicitudes, 'getSolicitudes').mockResolvedValue([]);
+    vi.spyOn(catalogos, 'getCategorias').mockResolvedValue([]);
+    vi.spyOn(catalogos, 'getPrioridades').mockResolvedValue([]);
+    const { default: Dashboard } = await import('../dashboard/SupervisorDashboard');
+    render(<MemoryRouter><Dashboard /></MemoryRouter>);
+
+    const rotulo = await screen.findByText('Porcentaje resuelto');
+    expect(rotulo.previousSibling).toHaveTextContent('42,9 %');
+    expect(screen.queryByText('42.9%')).not.toBeInTheDocument();
+  });
+});

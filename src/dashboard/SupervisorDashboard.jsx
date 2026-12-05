@@ -20,7 +20,7 @@ import EmptyState from '../components/EmptyState';
 import ErrorState from '../components/ErrorState';
 import FormSelect from '../components/FormSelect';
 import {
-  promedioSobreCinco, textoPromedioCalificacion, describirParticipacion, textoHorasHabiles,
+  promedioSobreCinco, textoPromedioCalificacion, describirParticipacion, textoHorasHabiles, textoPorcentaje,
 } from '../utils/formatoCalificacion';
 import './dashboard.css';
 
@@ -316,7 +316,7 @@ export default function SupervisorDashboard() {
       <div className={`kpi-grid ${claseKpis}`}>
         <KpiCard number={String(kpis?.total ?? 0)}      label="Solicitudes totales" />
         <KpiCard number={String(kpis?.atendidas ?? 0)}  label="Atendidas" tone="dark" />
-        <KpiCard number={`${kpis?.porcentajeResuelto ?? 0}%`} label="Porcentaje resuelto" tone="gold" />
+        <KpiCard number={textoPorcentaje(kpis?.porcentajeResuelto)} label="Porcentaje resuelto" tone="gold" />
         <KpiCard number={String(kpis?.vencidas ?? 0)}   label="Vencidas"             change="Superan plazo de atención" tone="danger" icon="alert" />
         {mostrarDuplicadas && (
           <KpiCard number={String(kpis.duplicadas)} label="Duplicadas" change="Cerradas como duplicadas" icon="layers" />
