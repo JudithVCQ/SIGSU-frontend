@@ -20,8 +20,9 @@ import EmptyState from '../components/EmptyState';
 import ErrorState from '../components/ErrorState';
 import FormSelect from '../components/FormSelect';
 import {
-  promedioSobreCinco, textoPromedioCalificacion, describirParticipacion, textoHorasHabiles, textoPorcentaje,
+  promedioSobreCinco, textoPromedioCalificacion, describirParticipacion,
 } from '../utils/formatoCalificacion';
+import { textoPorcentajeResuelto, textoTiempoPromedio } from '../utils/indicadoresDashboard';
 import './dashboard.css';
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
@@ -73,6 +74,8 @@ function distribucionesMock(lista) {
 /** Modo mocks: indicadores calculados a partir de una lista filtrada. */
 function indicadoresDesdeLista(lista) {
   const atendidas = lista.filter(esAtendida).length;
+  // Las duplicadas no cuentan en el porcentaje (RN-015); sin base, null ("Sin datos")
+  const validas = lista.length - lista.filter(esDuplicada).length;
   const porCat = new Map();
   lista
     .filter((s) => !ESTADOS_ATENDIDOS.includes(s.estado) && s.categoria)
@@ -84,7 +87,7 @@ function indicadoresDesdeLista(lista) {
       atendidas,
       vencidas:   lista.filter((s) => solicitudVencida(s)).length,
       duplicadas: lista.filter(esDuplicada).length,
-      porcentajeResuelto: lista.length ? Math.round((atendidas / lista.length) * 100) : 0,
+      porcentajeResuelto: validas > 0 ? Math.round((atendidas / validas) * 100) : null,
       tiempoPromedioAtencionHoras: atendidas ? 4 : null,
       ...distribucionesMock(lista),
     },
@@ -316,12 +319,12 @@ export default function SupervisorDashboard() {
       <div className={`kpi-grid ${claseKpis}`}>
         <KpiCard number={String(kpis?.total ?? 0)}      label="Solicitudes totales" />
         <KpiCard number={String(kpis?.atendidas ?? 0)}  label="Atendidas" tone="dark" />
-        <KpiCard number={textoPorcentaje(kpis?.porcentajeResuelto)} label="Porcentaje resuelto" tone="gold" />
+        <KpiCard number={textoPorcentajeResuelto(kpis)} label="Porcentaje resuelto" tone="gold" />
         <KpiCard number={String(kpis?.vencidas ?? 0)}   label="Vencidas"             change="Superan plazo de atención" tone="danger" icon="alert" />
         {mostrarDuplicadas && (
           <KpiCard number={String(kpis.duplicadas)} label="Duplicadas" change="Cerradas como duplicadas" icon="layers" />
         )}
-        <KpiCard number={textoHorasHabiles(kpis?.tiempoPromedioAtencionHoras)} label="Tiempo promedio de atención" icon="clock" />
+        <KpiCard number={textoTiempoPromedio(kpis)} label="Tiempo promedio de atención" icon="clock" />
         {mostrarCalificacion && (
           <KpiCard
             number={loadingCal ? '…' : errorCal ? '—' : textoPromedioCalificacion(resumenCal)}

@@ -439,7 +439,7 @@ export function mapDashboard(d) {
     vencidas:                   d.vencidas ?? 0,
     // Cerradas como duplicadas (RF-028); null si no llega, para ocultar la tarjeta
     duplicadas:                 d.duplicadas ?? null,
-    porcentajeResuelto:         d.porcentajeResuelto ?? 0,
+    porcentajeResuelto:         d.porcentajeResuelto ?? null, // null = sin datos, no 0 %
     tiempoPromedioAtencionHoras: d.tiempoPromedioAtencionHoras ?? null, // null = sin datos, no 0 h
     porCategoria:               (d.porCategoria  ?? []).map(mapIndicador),
     porPrioridad:               (d.porPrioridad  ?? []).map(mapIndicador),
