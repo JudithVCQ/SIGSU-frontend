@@ -30,6 +30,12 @@ const FILTROS_VACIOS = { desde: '', hasta: '', categoriaId: '', prioridadId: '' 
 
 const ESTADOS_PENDIENTES = ['Pendiente', 'Registrada', 'En evaluación'];
 const ESTADOS_ATENDIDOS  = ['Resuelta', 'Cerrada'];
+// Duplicada confirmada: CERRADA con tipoCierre DUPLICADA; no cuenta como atendida (RN-015)
+const esDuplicada = (s) => s.tipoCierre === 'DUPLICADA';
+const esAtendida  = (s) => ESTADOS_ATENDIDOS.includes(s.estado) && !esDuplicada(s);
+
+/** Clase de la grilla de tarjetas según cuántas hay, para que ninguna quede sola en la última fila. */
+const CLASE_POR_CANTIDAD = { 5: 'kpi-cinco', 6: 'kpi-seis', 7: 'kpi-siete' };
 
 /**
  * Modo mocks: aplica los filtros del dashboard sobre la lista simulada.
@@ -66,7 +72,7 @@ function distribucionesMock(lista) {
 
 /** Modo mocks: indicadores calculados a partir de una lista filtrada. */
 function indicadoresDesdeLista(lista) {
-  const atendidas = lista.filter((s) => ESTADOS_ATENDIDOS.includes(s.estado)).length;
+  const atendidas = lista.filter(esAtendida).length;
   const porCat = new Map();
   lista
     .filter((s) => !ESTADOS_ATENDIDOS.includes(s.estado) && s.categoria)
@@ -77,6 +83,7 @@ function indicadoresDesdeLista(lista) {
       pendientes: lista.filter((s) => ESTADOS_PENDIENTES.includes(s.estado)).length,
       atendidas,
       vencidas:   lista.filter((s) => solicitudVencida(s)).length,
+      duplicadas: lista.filter(esDuplicada).length,
       porcentajeResuelto: lista.length ? Math.round((atendidas / lista.length) * 100) : 0,
       tiempoPromedioAtencionHoras: atendidas ? 4 : null,
       ...distribucionesMock(lista),
@@ -195,8 +202,9 @@ export default function SupervisorDashboard() {
       setKpis({
         total:      Number(SUPERVISOR_KPIS.totales),
         pendientes: all.filter(s => s.estado === 'Pendiente' || s.estado === 'Registrada' || s.estado === 'En evaluación').length,
-        atendidas:  all.filter(s => s.estado === 'Resuelta'  || s.estado === 'Cerrada').length,
+        atendidas:  all.filter(esAtendida).length,
         vencidas:   vencidasCount,
+        duplicadas: all.filter(esDuplicada).length,
         porcentajeResuelto: 89,
         tiempoPromedioAtencionHoras: 4,
         ...distribucionesMock(all),
@@ -233,8 +241,11 @@ export default function SupervisorDashboard() {
   const participacion = USE_MOCKS
     ? describirParticipacion(resumenCal?.total ?? 0, kpis?.atendidas)
     : describirParticipacion(resumenCal?.calificadas, resumenCal?.atendidas, resumenCal?.participacion);
-  // Seis tarjetas (3 + 3) con calificación; cinco sin ella
-  const claseKpis = `kpi-supervisor ${mostrarCalificacion ? 'kpi-seis' : 'kpi-cinco'}`;
+  // Duplicadas (RF-028): se oculta si el backend no envía el campo
+  const mostrarDuplicadas = kpis?.duplicadas != null;
+  // Cinco tarjetas fijas, más duplicadas y calificación si llegan (5, 6 o 7)
+  const cantidadKpis = 5 + (mostrarDuplicadas ? 1 : 0) + (mostrarCalificacion ? 1 : 0);
+  const claseKpis = `kpi-supervisor ${CLASE_POR_CANTIDAD[cantidadKpis]}`;
 
   return (
     <div>
@@ -300,13 +311,16 @@ export default function SupervisorDashboard() {
       )}
 
       {loading ? (
-        <SkeletonKpis cantidad={mostrarCalificacion ? 6 : 5} className={claseKpis} />
+        <SkeletonKpis cantidad={cantidadKpis} className={claseKpis} />
       ) : !error && (
       <div className={`kpi-grid ${claseKpis}`}>
         <KpiCard number={String(kpis?.total ?? 0)}      label="Solicitudes totales" />
         <KpiCard number={String(kpis?.atendidas ?? 0)}  label="Atendidas" tone="dark" />
         <KpiCard number={`${kpis?.porcentajeResuelto ?? 0}%`} label="Porcentaje resuelto" tone="gold" />
         <KpiCard number={String(kpis?.vencidas ?? 0)}   label="Vencidas"             change="Superan plazo de atención" tone="danger" icon="alert" />
+        {mostrarDuplicadas && (
+          <KpiCard number={String(kpis.duplicadas)} label="Duplicadas" change="Cerradas como duplicadas" icon="layers" />
+        )}
         <KpiCard number={textoHorasHabiles(kpis?.tiempoPromedioAtencionHoras)} label="Tiempo promedio de atención" icon="clock" />
         {mostrarCalificacion && (
           <KpiCard

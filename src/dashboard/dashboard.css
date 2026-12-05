@@ -182,6 +182,44 @@
   }
 }
 
+/*
+ * Con siete: escritorio 4 + 3, tablet 3 + 2 + 2 y móvil 2 + 2 + 2 + 1 a todo el ancho,
+ * repartiendo el ancho para que ninguna tarjeta quede sola con un hueco al lado.
+ */
+@media (min-width: 1024px) {
+  .kpi-grid.kpi-siete {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+
+  .kpi-siete > * {
+    grid-column: span 3;
+  }
+
+  .kpi-siete > :nth-child(n + 5) {
+    grid-column: span 4;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  .kpi-grid.kpi-siete {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .kpi-siete > * {
+    grid-column: span 2;
+  }
+
+  .kpi-siete > :nth-child(n + 4) {
+    grid-column: span 3;
+  }
+}
+
+@media (max-width: 639px) {
+  .kpi-siete > :nth-child(7) {
+    grid-column: 1 / -1;
+  }
+}
+
 .dashboard-filtros-error {
   grid-column: 1 / -1;
   margin: 0;

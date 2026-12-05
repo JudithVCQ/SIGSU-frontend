@@ -115,3 +115,33 @@ describe('SupervisorDashboard', () => {
     expect(await screen.findByRole('heading', { name: 'Buenas noches, Ana' })).toBeInTheDocument();
   });
 });
+
+describe('SupervisorDashboard: duplicadas (RF-028)', () => {
+  const kpi = (rotulo) => screen.getByText(rotulo).previousSibling;
+  let original;
+
+  afterEach(() => {
+    if (original) Object.assign(getSolicitudesMock().find((s) => s.codigo === 'SIG-00109'), original);
+    original = null;
+    vi.restoreAllMocks();
+  });
+
+  it('muestra la tarjeta "Duplicadas" y la grilla de siete no deja ninguna sola', async () => {
+    const s = getSolicitudesMock().find((x) => x.codigo === 'SIG-00109');
+    original = { tipoCierre: s.tipoCierre };
+    s.tipoCierre = 'DUPLICADA';
+    const { container } = renderDashboard();
+    expect(await screen.findByText('Duplicadas')).toBeInTheDocument();
+    expect(kpi('Duplicadas')).toHaveTextContent('1');
+    // Siete tarjetas (con calificación): clase con su propia distribución
+    const grilla = container.querySelector('.kpi-grid');
+    expect(grilla).toHaveClass('kpi-siete');
+    expect(grilla.children).toHaveLength(7);
+  });
+
+  it('con la API, el campo duplicadas se mapea y sin él la tarjeta se oculta', async () => {
+    const { mapDashboard } = await import('../services/mappers.js');
+    expect(mapDashboard({ duplicadas: 3 }).duplicadas).toBe(3);
+    expect(mapDashboard({}).duplicadas).toBeNull();
+  });
+});
